@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 120 120" role="img">
+  <title>KAI Taz Logo (Warm Light)</title>
+  <rect x="0" y="0" width="120" height="120" rx="28" fill="#D97757"/>
+  <path d="M30 66 Q60 30 92 60" fill="none" stroke="#FAF9F5" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="44" cy="84" r="6" fill="#FAF9F5"/>
+  <circle cx="76" cy="84" r="6" fill="#FAF9F5"/>
+</svg>

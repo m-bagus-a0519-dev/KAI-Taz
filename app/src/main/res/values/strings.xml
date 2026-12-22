@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">KAI Taz</string>
+    <string name="process_text_label">Tanya KAI Taz</string>
+    <string name="shortcut_new_chat">Chat Baru</string>
+    <string name="shortcut_workflows">Alur Kerja</string>
+    <string name="shortcut_notes">Catatan Lokal</string>
+    <!-- Isi dengan Web Client ID dari Google Cloud Console untuk fitur Backup Google Drive opsional -->
+    <string name="google_web_client_id" translatable="false"></string>
+</resources>

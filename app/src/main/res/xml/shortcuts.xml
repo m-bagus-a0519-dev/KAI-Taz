@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_new_chat">
+        <intent
+            android:action="com.kaitaz.app.ACTION_NEW_CHAT"
+            android:targetPackage="com.kaitaz.app"
+            android:targetClass="com.kaitaz.app.ui.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="workflows"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_workflows">
+        <intent
+            android:action="com.kaitaz.app.ACTION_WORKFLOWS"
+            android:targetPackage="com.kaitaz.app"
+            android:targetClass="com.kaitaz.app.ui.MainActivity" />
+    </shortcut>
+</shortcuts>
