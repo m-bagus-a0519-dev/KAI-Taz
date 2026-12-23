@@ -21,13 +21,14 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 class GoogleDriveBackup(private val ctx: Context, private val c: AppContainer) {
-    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(120, TimeUnit.SECONDS).build()
     fun isConfigured(): Boolean = ctx.getString(R.string.google_web_client_id).isNotBlank()
 
     suspend fun signIn(activity: Activity): String {
@@ -41,41 +42,65 @@ class GoogleDriveBackup(private val ctx: Context, private val c: AppContainer) {
 
     fun signOut() { c.settings.update { it.copy(googleAccountEmail = null, googleBackupEnabled = false) }; WorkManager.getInstance(ctx).cancelUniqueWork(WORK_NAME) }
 
-    suspend fun requestDriveAccessToken(scopeType: String): String = suspendCancellableCoroutine { cont ->
+    class NeedPermission : IllegalStateException("Setujui akses Google Drive di layar yang muncul, lalu ketuk tombolnya sekali lagi.")
+
+    /** activity diisi bila dipanggil dari layar: izin Drive yang belum diberikan akan diminta lewat dialog Google. */
+    suspend fun requestDriveAccessToken(scopeType: String, activity: Activity? = null): String = suspendCancellableCoroutine { cont ->
         val scopeUri = if (scopeType == "file") "https://www.googleapis.com/auth/drive.file" else "https://www.googleapis.com/auth/drive.appdata"
-        Identity.getAuthorizationClient(ctx).authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(scopeUri))).build())
-            .addOnSuccessListener { res -> val t = res.accessToken; if (t != null && cont.isActive) cont.resume(t) else if (cont.isActive) cont.resumeWithException(IllegalStateException("Perlu izin Google Drive")) }
+        Identity.getAuthorizationClient(activity ?: ctx).authorize(AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(scopeUri))).build())
+            .addOnSuccessListener { res ->
+                val t = res.accessToken; val pi = res.pendingIntent
+                when {
+                    !cont.isActive -> Unit
+                    t != null -> cont.resume(t)
+                    else -> {
+                        if (activity != null && pi != null) runCatching { activity.startIntentSenderForResult(pi.intentSender, 7001, null, 0, 0, 0) }
+                        cont.resumeWithException(NeedPermission())
+                    }
+                }
+            }
             .addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
     }
 
-    suspend fun uploadNow(password: String): String = withContext(Dispatchers.IO) {
-        val s = c.settings.state.value
-        val token = requestDriveAccessToken(s.googleBackupScope)
-        val bytes = c.backup.createBackupBytes(BackupOptions(includePrivateChats = s.googleBackupIncludePrivate, password = password))
-        val name = if (password.isNotBlank()) "kaitaz_backup_latest.kzt" else "kaitaz_backup_latest.zip"
-        val parents = if (s.googleBackupScope == "appdata") "\"parents\":[\"appDataFolder\"]," else ""
-        val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
-            .addPart("{$parents\"name\":\"$name\",\"mimeType\":\"application/octet-stream\"}".toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .addPart(bytes.toRequestBody("application/octet-stream".toMediaType())).build()
-        http.newCall(Request.Builder().url("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart").header("Authorization", "Bearer $token").post(body).build()).execute().use { res ->
-            if (!res.isSuccessful) error("Gagal unggah (${res.code})")
+    private fun spaces(scope: String) = if (scope == "appdata") "appDataFolder" else "drive"
+
+    /** Backup terbaru yang sudah ada di Drive, atau null. */
+    private fun findLatest(token: String, scope: String): String? =
+        http.newCall(Request.Builder().url("https://www.googleapis.com/drive/v3/files?spaces=${spaces(scope)}&q=" + java.net.URLEncoder.encode("name contains 'kaitaz_backup' and trashed = false", "UTF-8") + "&orderBy=modifiedTime+desc&pageSize=1&fields=files(id)").header("Authorization", "Bearer $token").get().build()).execute().use { res ->
+            if (!res.isSuccessful) error("Google Drive menolak (HTTP ${res.code})")
+            (((Json.parseToJsonElement(res.body?.string().orEmpty()) as JsonObject)["files"] as? JsonArray)?.firstOrNull() as? JsonObject)?.let { (it["id"] as? JsonPrimitive)?.contentOrNull }
         }
-        c.settings.update { it.copy(lastCloudBackupAt = System.currentTimeMillis()) }
-        "Backup (${bytes.size / 1024} KB) terunggah ke Google Drive."
+
+    suspend fun uploadNow(password: String, activity: Activity? = null): String = withContext(Dispatchers.IO) {
+        val s = c.settings.state.value
+        val token = requestDriveAccessToken(s.googleBackupScope, activity)
+        val file = c.backup.createBackupFile(BackupOptions(includePrivateChats = s.googleBackupIncludePrivate, password = password))
+        try {
+            val existing = findLatest(token, s.googleBackupScope)
+            val name = if (password.isNotBlank()) "kaitaz_backup_latest.kzt" else "kaitaz_backup_latest.zip"
+            val parents = if (s.googleBackupScope == "appdata" && existing == null) "\"parents\":[\"appDataFolder\"]," else ""
+            val body = MultipartBody.Builder().setType("multipart/related".toMediaType())
+                .addPart("{$parents\"name\":\"$name\",\"mimeType\":\"application/octet-stream\"}".toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .addPart(file.asRequestBody("application/octet-stream".toMediaType())).build()
+            // Perbarui berkas yang sama (Drive menyimpan revisinya), bukan menumpuk berkas baru.
+            val base = "https://www.googleapis.com/upload/drive/v3/files"
+            val req = Request.Builder().header("Authorization", "Bearer $token")
+                .url(if (existing != null) "$base/$existing?uploadType=multipart" else "$base?uploadType=multipart")
+                .let { if (existing != null) it.patch(body) else it.post(body) }.build()
+            http.newCall(req).execute().use { res -> if (!res.isSuccessful) error("Gagal unggah (HTTP ${res.code})") }
+            c.settings.update { it.copy(lastCloudBackupAt = System.currentTimeMillis()) }
+            "Backup (${file.length() / 1024} KB${if (password.isNotBlank()) ", terenkripsi" else ""}) terunggah ke Google Drive."
+        } finally { file.delete() }
     }
 
-    suspend fun restoreLatest(password: String): String = withContext(Dispatchers.IO) {
+    suspend fun restoreLatest(password: String, activity: Activity? = null): String = withContext(Dispatchers.IO) {
         val s = c.settings.state.value
-        val token = requestDriveAccessToken(s.googleBackupScope)
-        val spaces = if (s.googleBackupScope == "appdata") "appDataFolder" else "drive"
-        val fileId = http.newCall(Request.Builder().url("https://www.googleapis.com/drive/v3/files?spaces=$spaces&q=name+contains+'kaitaz_backup'&orderBy=modifiedTime+desc&pageSize=1").header("Authorization", "Bearer $token").get().build()).execute().use { res ->
-            if (!res.isSuccessful) error("HTTP ${res.code}")
-            (((Json.parseToJsonElement(res.body?.string().orEmpty()) as JsonObject)["files"] as? JsonArray)?.firstOrNull() as? JsonObject)?.let { (it["id"] as? JsonPrimitive)?.contentOrNull } ?: error("Backup tidak ditemukan di Drive")
+        val token = requestDriveAccessToken(s.googleBackupScope, activity)
+        val fileId = findLatest(token, s.googleBackupScope) ?: error("Backup tidak ditemukan di Drive")
+        http.newCall(Request.Builder().url("https://www.googleapis.com/drive/v3/files/$fileId?alt=media").header("Authorization", "Bearer $token").get().build()).execute().use { res ->
+            if (!res.isSuccessful) error("Gagal unduh (HTTP ${res.code})")
+            c.backup.restore(res.body?.byteStream() ?: error("Kosong"), password)
         }
-        val bytes = http.newCall(Request.Builder().url("https://www.googleapis.com/drive/v3/files/$fileId?alt=media").header("Authorization", "Bearer $token").get().build()).execute().use { res ->
-            if (!res.isSuccessful) error("Gagal unduh (${res.code})"); res.body?.bytes() ?: error("Kosong")
-        }
-        c.backup.restoreBackupBytes(bytes, password)
     }
 
     fun scheduleAutoBackup(enabled: Boolean, wifiOnly: Boolean) {
@@ -92,6 +117,14 @@ class GoogleBackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val c = (applicationContext as? KaiTazApp)?.container ?: return Result.failure()
         if (!c.settings.state.value.googleBackupEnabled) return Result.success()
-        return runCatching { c.driveBackup.uploadNow(""); Result.success() }.getOrElse { Result.retry() }
+        return try { c.driveBackup.uploadNow(c.keys.backupPassword); Result.success() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            // Izin dicabut tidak akan sembuh dengan mengulang; beri tahu pengguna.
+            if (e is GoogleDriveBackup.NeedPermission || runAttemptCount >= 3) {
+                c.notifier.workflow("drive_backup", "Backup Google Drive gagal", if (e is GoogleDriveBackup.NeedPermission) "Buka Pengaturan › Backup lalu ketuk Backup Sekarang untuk memberi izin lagi." else e.message ?: "Coba lagi nanti.")
+                Result.failure()
+            } else Result.retry()
+        }
     }
 }

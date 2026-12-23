@@ -20,10 +20,11 @@ import com.kaitaz.app.tools.ToolStore
 import com.kaitaz.app.workflow.*
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.Json
 
-data class SharePayload(val text: String?, val uris: List<Uri>)
+/** [raw] teks asli tanpa kalimat pengantar, untuk diisikan ke alur. */
+data class SharePayload(val text: String?, val uris: List<Uri>, val raw: String? = text)
 
 class AppContainer(val app: Application) {
     val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -43,23 +44,29 @@ class AppContainer(val app: Application) {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e("KaiTaz", "Error", e) })
     val sandbox: JsSandbox by lazy { JsSandbox(app) }
-    val python: PythonSandbox by lazy { PythonSandbox(app, sandbox) }
+    val python: PythonSandbox by lazy { PythonSandbox(app) }
+    val jsTools: com.kaitaz.app.tools.JsToolRunner by lazy { com.kaitaz.app.tools.JsToolRunner(app, keys) }
     val toolStore: ToolStore by lazy { ToolStore(app) }
     val workflows: WorkflowStore by lazy { WorkflowStore(app) }
     val wfRunner: WorkflowRunner by lazy { WorkflowRunner(this) }
     val wfScheduler: WfScheduler by lazy { WfScheduler(app, this) }
-    val tools: ToolRegistry by lazy { ToolRegistry(app.cacheDir, settings, toolStore, keys, files, notes, { sandbox }, { python }, { workflows }, { wfRunner }) }
+    val tools: ToolRegistry by lazy { ToolRegistry(app.cacheDir, app.filesDir, settings, toolStore, keys, files, notes, { sandbox }, { python }, { workflows }, { wfRunner }, { jsTools }, providers, models, { engine }) }
     val engine: ChatEngine by lazy { ChatEngine(app, this) }
     val backup: BackupManager by lazy { BackupManager(app, this) }
     val driveBackup: GoogleDriveBackup by lazy { GoogleDriveBackup(app, this) }
     val web: WebServer by lazy { WebServer(app, this) }
     val share = MutableStateFlow<SharePayload?>(null)
+    /** Kiriman yang sudah dipilih masuk ke chat, atau ke alur tertentu (id alur). */
+    val shareToChat = MutableStateFlow<SharePayload?>(null)
+    val shareToFlow = MutableStateFlow<Pair<String, SharePayload>?>(null)
+    val openFlow = MutableStateFlow<String?>(null)
 }
 
 class KaiTazApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
         if (currentProcess().endsWith(":preview")) {
@@ -70,9 +77,14 @@ class KaiTazApp : Application() {
         container = AppContainer(this)
         container.notifier.ensureChannels()
         container.appScope.launch {
+            runCatching { container.chats.markInterrupted() }
             container.providers.ensureDefaults()
             container.models.seedFallback()
             runCatching { container.wfScheduler.rescheduleAll() }
+            // Alat buat_gambar mengikuti penyedia aktif dan pilihan model di Pengaturan.
+            combine(container.providers.active.flatMapLatest { p -> if (p == null) flowOf(null) else container.models.observe(p.id).map { p to it } }, container.settings.state.map { it.imageModelId }.distinctUntilChanged()) { pm, wanted ->
+                pm?.let { (p, list) -> val g = list.filter { it.imageGen }; (g.firstOrNull { it.id == wanted } ?: g.filter { it.pricePerUnit > 0 }.minByOrNull { it.pricePerUnit } ?: g.firstOrNull())?.let { p to it } }
+            }.collect { container.tools.imageModel.value = it }
         }
     }
 

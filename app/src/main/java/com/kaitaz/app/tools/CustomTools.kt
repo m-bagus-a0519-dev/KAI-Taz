@@ -12,8 +12,21 @@ data class ToolDef(
     val id: String, val name: String, val description: String, val kind: String,
     val enabled: Boolean = true, val confirm: Boolean = true, val allowLocalNetwork: Boolean = false,
     val url: String = "", val method: String = "GET", val headersJson: String = "{}",
-    val bodyTemplate: String = "", val code: String = "", val params: List<ToolParam> = emptyList()
+    val bodyTemplate: String = "", val code: String = "", val params: List<ToolParam> = emptyList(),
+    /** Alat JavaScript: domain yang boleh dihubungi app.http. "*" = semua. Kosong = tanpa internet. */
+    val domains: List<String> = emptyList(),
+    /** Ambil sebagian respons JSON, mis. "data.items". */
+    val resultPath: String = "",
+    /** Server MCP: nama rahasia berisi token Bearer + daftar alat hasil sinkron. */
+    val tokenSecret: String = "", val mcpTools: List<McpToolInfo> = emptyList()
 )
+data class McpToolInfo(val name: String, val description: String, val inputSchema: String, val enabled: Boolean = true)
+
+object ToolNames {
+    /** Nama fungsi yang diterima API: ^[a-zA-Z0-9_-]{1,64}$ */
+    fun sanitize(raw: String): String = raw.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").replace(Regex("_+"), "_").trim('_').ifEmpty { "alat" }.take(64)
+    fun mcp(server: String, tool: String): String = sanitize(sanitize(server).lowercase().take(20) + "_" + tool)
+}
 
 object ToolJson {
     fun function(name: String, description: String, parameters: JsonElement): JsonObject = buildJsonObject {
@@ -41,7 +54,7 @@ class ToolStore(context: Context) {
     fun exportJson(): String = encode(_tools.value)
     fun importJson(raw: String): Int {
         val list = decode(raw); if (list.isEmpty()) return 0
-        val merged = (_tools.value + list).distinctBy { it.name }; _tools.value = merged; prefs.edit().putString("list", encode(merged)).apply()
+        val merged = (list + _tools.value).distinctBy { it.id }.distinctBy { it.name }; _tools.value = merged; prefs.edit().putString("list", encode(merged)).apply()
         return list.size
     }
 
@@ -51,6 +64,9 @@ class ToolStore(context: Context) {
                 put("id", d.id); put("name", d.name); put("description", d.description); put("kind", d.kind)
                 put("enabled", d.enabled); put("confirm", d.confirm); put("allowLocalNetwork", d.allowLocalNetwork)
                 put("url", d.url); put("method", d.method); put("headersJson", d.headersJson); put("bodyTemplate", d.bodyTemplate); put("code", d.code)
+                put("resultPath", d.resultPath); put("tokenSecret", d.tokenSecret)
+                putJsonArray("domains") { d.domains.forEach { add(JsonPrimitive(it)) } }
+                putJsonArray("mcpTools") { d.mcpTools.forEach { m -> add(buildJsonObject { put("name", m.name); put("description", m.description); put("inputSchema", m.inputSchema); put("enabled", m.enabled) }) } }
                 putJsonArray("params") { d.params.forEach { p -> add(buildJsonObject { put("name", p.name); put("type", p.type); put("required", p.required); put("description", p.description) }) } }
             })
         }
@@ -65,7 +81,9 @@ class ToolStore(context: Context) {
                 val po = pe as? JsonObject ?: return@mapNotNull null
                 ToolParam((po["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null, (po["type"] as? JsonPrimitive)?.contentOrNull ?: "string", (po["required"] as? JsonPrimitive)?.booleanOrNull ?: true, (po["description"] as? JsonPrimitive)?.contentOrNull.orEmpty())
             }
-            ToolDef(s("id").ifBlank { newId() }, s("name"), s("description"), s("kind").ifBlank { "http" }, b("enabled", true), b("confirm", true), b("allowLocalNetwork", false), s("url"), s("method").ifBlank { "GET" }, s("headersJson").ifBlank { "{}" }, s("bodyTemplate"), s("code"), params)
+            ToolDef(s("id").ifBlank { newId() }, s("name"), s("description"), s("kind").ifBlank { "http" }, b("enabled", true), b("confirm", true), b("allowLocalNetwork", false), s("url"), s("method").ifBlank { "GET" }, s("headersJson").ifBlank { "{}" }, s("bodyTemplate"), s("code"), params,
+                (o["domains"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { d -> d.isNotEmpty() } }, s("resultPath"), s("tokenSecret"),
+                (o["mcpTools"] as? JsonArray).orEmpty().mapNotNull { m -> val mo = m as? JsonObject ?: return@mapNotNull null; McpToolInfo((mo["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null, (mo["description"] as? JsonPrimitive)?.contentOrNull.orEmpty(), (mo["inputSchema"] as? JsonPrimitive)?.contentOrNull ?: "{}", (mo["enabled"] as? JsonPrimitive)?.booleanOrNull ?: true) })
         }
     }.getOrDefault(emptyList())
 }

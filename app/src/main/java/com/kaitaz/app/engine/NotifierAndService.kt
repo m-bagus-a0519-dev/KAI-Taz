@@ -36,5 +36,7 @@ class StreamService : Service() {
     companion object {
         fun start(ctx: Context) = runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, StreamService::class.java)) }
         fun stop(ctx: Context) = runCatching { ctx.stopService(Intent(ctx, StreamService::class.java)) }
+        /** Hanya berhenti bila tidak ada jawaban maupun alur yang masih berjalan. */
+        fun stopIfIdle(c: com.kaitaz.app.AppContainer) { if (c.engine.streams.value.isEmpty() && c.wfRunner.active.value.isEmpty()) stop(c.app) }
     }
 }

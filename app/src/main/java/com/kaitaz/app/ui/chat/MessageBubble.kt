@@ -1,5 +1,8 @@
 package com.kaitaz.app.ui.chat
 
+import com.kaitaz.app.domain.MediaOptions
+import com.kaitaz.app.domain.AgentState
+import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -37,6 +40,7 @@ import com.kaitaz.app.domain.ToolTrace
 import com.kaitaz.app.engine.ChatEngine
 import com.kaitaz.app.engine.StreamState
 import com.kaitaz.app.ui.components.LocalImageCard
+import com.kaitaz.app.ui.components.MediaArtifactCard
 import com.kaitaz.app.ui.components.MarkdownText
 import com.kaitaz.app.ui.theme.Danger
 import com.kaitaz.app.ui.theme.DangerBg
@@ -67,6 +71,7 @@ fun UserMessageBubble(
                 }
             }
         }
+        remember(m.artifactsJson) { MediaOptions.of(m.artifactsJson)?.label() }?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (m.content.isNotBlank()) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Box {
@@ -192,7 +197,10 @@ fun AssistantMessageBubble(
     onFork: () -> Unit,
     onDetail: () -> Unit,
     onDelete: () -> Unit,
-    onPreviewHtml: (String) -> Unit
+    onPreviewHtml: (String) -> Unit,
+    onUndoNote: (String) -> Unit = {},
+    onEditImage: (String) -> Unit = {},
+    onSaveAsFlow: () -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -205,6 +213,8 @@ fun AssistantMessageBubble(
         (fromArtifacts + fromSteps).distinctBy { it.first }
     }
 
+    val mediaArtifacts = remember(m.artifactsJson) { ArtifactJson.decode(m.artifactsJson).filter { it.kind in setOf("audio", "video", "music") } }
+
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -214,7 +224,9 @@ fun AssistantMessageBubble(
         }
         imageArtifacts.forEach { (pathOrUrl, title) ->
             LocalImageCard(pathOrUrl = pathOrUrl, title = title, autoLoadRemote = !isPrivate)
+            if (!streaming && pathOrUrl.startsWith("/")) TextButton(onClick = { onEditImage(pathOrUrl) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Edit ini", fontSize = 13.sp) }
         }
+        mediaArtifacts.forEach { MediaArtifactCard(it) }
         if (text.isNotEmpty()) {
             MarkdownText(text, autoLoadImages = !isPrivate, onPreviewHtml = onPreviewHtml)
         } else if (streaming) {
@@ -224,10 +236,26 @@ fun AssistantMessageBubble(
                 Text("Memproses…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        val docSources = sources.filter { it.url.startsWith("doc:") }
+        if (docSources.isNotEmpty() && !streaming) {
+            var openDoc by remember { mutableStateOf<com.kaitaz.app.data.remote.WebSource?>(null) }
+            Text("Sumber", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            docSources.forEach { src ->
+                Surface(onClick = { openDoc = src }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(src.url.removePrefix("doc:"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text(src.title.orEmpty(), fontSize = 13.5.sp)
+                    }
+                }
+            }
+            openDoc?.let { d -> AlertDialog(onDismissRequest = { openDoc = null }, title = { Text(d.title.orEmpty(), fontSize = 16.sp) }, text = { SelectionContainer { Text(d.excerpt.orEmpty(), fontSize = 13.5.sp, modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) } }, confirmButton = { TextButton(onClick = { openDoc = null }) { Text("Tutup") } }) }
+        }
+        if (!streaming && m.status == "DONE" && remember(m.artifactsJson) { AgentState.of(m.artifactsJson)?.let { it.status == "selesai" && it.steps.size >= 2 } == true })
+            OutlinedButton(onClick = onSaveAsFlow) { Icon(Icons.Outlined.AccountTree, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Simpan jadi alur", fontSize = 13.sp) }
         // Chip Sumber Web dari cari_web / baca_link
-        if (sources.isNotEmpty() && !streaming) {
+        val webSources = sources.filter { !it.url.startsWith("doc:") }
+        if (webSources.isNotEmpty() && !streaming) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                sources.take(6).forEach { src ->
+                webSources.take(6).forEach { src ->
                     Surface(
                         onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(src.url))) } },
                         shape = RoundedCornerShape(99.dp),
@@ -249,6 +277,10 @@ fun AssistantMessageBubble(
                     Text(m.errorMessage ?: "Terjadi kesalahan", color = Danger, fontSize = 13.sp, modifier = Modifier.padding(10.dp))
                 }
             }
+            if (m.status == "STOPPED") Text("Dihentikan", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // AI mengubah catatan: selalu bisa diurungkan langsung dari sini
+            val editedNote = remember(steps) { steps.lastOrNull { it.name == "perbarui_catatan" && !it.error }?.let { Regex("id: (note_\\w+)").find(it.output)?.groupValues?.get(1) } }
+            if (editedNote != null && isLast) TextButton(onClick = { onUndoNote(editedNote) }) { Icon(Icons.Outlined.Undo, null, Modifier.size(15.dp)); Spacer(Modifier.width(4.dp)); Text("Urungkan perubahan catatan", fontSize = 12.sp) }
             // Bar aksi bersih: 3 ikon utama (Salin, Baca Keras, Ulangi) + ⋮ (opsi lanjutan) + tok·Rp
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { clipboard.setText(AnnotatedString(m.content)) }, Modifier.size(32.dp)) {

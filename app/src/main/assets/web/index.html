@@ -1,103 +1,1270 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#D97757">
-<link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<title>KAI Taz — Companion & Chat Mandiri</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="KAI Taz">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#FAF9F5">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json">
+<title>KAI Taz</title>
 <style>
-:root{--bg:#FAF9F5;--surface:#F0EEE6;--card:#FFFFFF;--ink:#1D1C1A;--muted:#6E6A63;--line:#E5E2D9;--accent:#D97757;--accent-soft:#FBECE6}
-[data-palette="sky_blue"]{--bg:#F4F9FD;--surface:#E6F2FA;--card:#FFFFFF;--ink:#10202E;--muted:#526A7E;--line:#D4E6F2;--accent:#0284C7;--accent-soft:#E0F2FE}
-[data-palette="slate_gray"]{--bg:#F6F7F8;--surface:#ECEEF0;--card:#FFFFFF;--ink:#1E2226;--muted:#646B73;--line:#DDE1E6;--accent:#525B66;--accent-soft:#E5E8EC}
-[data-palette="obsidian"]{--bg:#000000;--surface:#111113;--card:#0B0B0D;--ink:#F4F4F5;--muted:#A1A1AA;--line:#27272A;--accent:#E4E4E7;--accent-soft:#27272A}
-[data-palette="sage_green"]{--bg:#F5F8F5;--surface:#E9F0EA;--card:#FFFFFF;--ink:#1A241E;--muted:#5A6B60;--line:#D6E2D8;--accent:#4D7C5F;--accent-soft:#E3EFE7}
-[data-palette="lavender"]{--bg:#F8F6FC;--surface:#EFEBF8;--card:#FFFFFF;--ink:#1F1B29;--muted:#665F78;--line:#E2DCF0;--accent:#7C65C8;--accent-soft:#EDE8FA}
+:root{--warn:#B4530A;--warnBg:#FDF3E7;--danger:#B42318;--dangerBg:#FDECEA;--code:#1E2127;--codeHead:#272B33;--codeInk:#E6E8EB;--onAccent:#fff;--bg:#FAF9F5;--surface:#FFFFFF;--soft:#F0EEE6;--ink:#1D1C1A;--muted:#6E6A63;--line:#E5E2D9;--line2:#D6D2C6;--accent:#B9552F;--accentSoft:#FBECE6}
+[data-palette="sky_blue"]{--bg:#F4F9FD;--surface:#FFFFFF;--soft:#E6F2FA;--ink:#10202E;--muted:#526A7E;--line:#D4E6F2;--line2:#BFD6E6;--accent:#0273AE;--accentSoft:#E0F2FE}
+[data-palette="slate_gray"]{--bg:#F6F7F8;--surface:#FFFFFF;--soft:#ECEEF0;--ink:#1E2226;--muted:#5C636B;--line:#DDE1E6;--line2:#CBD1D8;--accent:#525B66;--accentSoft:#E5E8EC}
+[data-palette="sage_green"]{--bg:#F5F8F5;--surface:#FFFFFF;--soft:#E9F0EA;--ink:#1A241E;--muted:#56675C;--line:#D6E2D8;--line2:#C2D2C5;--accent:#457056;--accentSoft:#E3EFE7}
+[data-palette="lavender"]{--bg:#F8F6FC;--surface:#FFFFFF;--soft:#EFEBF8;--ink:#1F1B29;--muted:#665F78;--line:#E2DCF0;--line2:#D0C8E4;--accent:#6B53BC;--accentSoft:#EDE8FA}
+[data-palette="obsidian"]{--bg:#000000;--surface:#0F0F11;--soft:#1C1C1F;--ink:#F4F4F5;--muted:#A1A1AA;--line:#27272A;--line2:#3F3F46;--accent:#E4E4E7;--accentSoft:#27272A;--warnBg:#3A2A14;--warn:#F4B860;--dangerBg:#5C1A14;--danger:#FFB4AB;--onAccent:#1A1C1E;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-palette]),[data-palette="terracotta"]{--bg:#1A1917;--surface:#242220;--soft:#302D2A;--ink:#ECE9E3;--muted:#B5B0A6;--line:#393531;--line2:#4C4741;--accent:#EB9A7C;--accentSoft:#4A2A1E;--warnBg:#3A2A14;--warn:#F4B860;--dangerBg:#5C1A14;--danger:#FFB4AB;--onAccent:#1A1C1E;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg)}
-header img{width:28px;height:28px;border-radius:7px}
-.pill{padding:4px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;color:var(--ink)}
-.pill.active{background:var(--accent);color:#fff;border-color:var(--accent)}
-[data-palette="obsidian"] .pill.active, [data-palette="obsidian"] button.primary{color:#000}
-main{flex:1;overflow-y:auto;padding:16px;max-width:820px;width:100%;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
-input,select{width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin-top:6px}
-button.primary{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:10px 16px;font-weight:600;cursor:pointer}
-button.ghost{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:8px 12px;cursor:pointer}
-.msg{margin-bottom:14px;white-space:pre-wrap;word-wrap:break-word}
-.msg.user{background:var(--surface);padding:10px 14px;border-radius:16px 16px 4px 16px;margin-left:auto;max-width:84%}
-.composer{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--bg);max-width:820px;width:100%;margin:0 auto}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+input,textarea{font:inherit;color:var(--ink)}
 .hidden{display:none!important}
-.badge{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+.app{display:flex;flex-direction:column;height:100%;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:4px;padding:6px 6px;border-bottom:1px solid var(--line);background:var(--bg)}
+.iconbtn{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.iconbtn:active{background:var(--soft)}
+.iconbtn svg{width:22px;height:22px}
+.titlebox{flex:1;min-width:0}
+.title{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border:1px solid var(--line2);border-radius:13px;background:var(--surface);font-size:12px;font-weight:500;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 16px 8px}
+.msgs{display:flex;flex-direction:column;gap:18px;max-width:780px;margin:0 auto}
+.user{align-self:flex-end;max-width:84%;background:var(--soft);border-radius:18px 18px 4px 18px;padding:10px 14px;white-space:pre-wrap;word-wrap:break-word}
+.files{align-self:flex-end;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.filecard{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px}
+.ai{word-wrap:break-word}
+.ai p{margin:0 0 8px}.ai p:last-child{margin-bottom:0}
+.ai h1,.ai h2,.ai h3{margin:10px 0 6px;line-height:1.3}.ai h1{font-size:19px}.ai h2{font-size:17px}.ai h3{font-size:16px}
+.ai ul,.ai ol{margin:4px 0 8px;padding-left:22px}
+.ai code{font-family:ui-monospace,Menlo,monospace;font-size:13.5px;background:var(--soft);padding:1px 5px;border-radius:4px}
+.ai a{color:var(--accent)}
+.ai blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--line2);color:var(--muted)}
+.ai hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.pre{background:var(--code);border-radius:12px;overflow:hidden;margin:6px 0}
+.pre .head{display:flex;justify-content:space-between;align-items:center;background:var(--codeHead);color:#C9CDD4;font:12px ui-monospace,Menlo,monospace;padding:4px 6px 4px 12px}
+.pre .head button{color:#C9CDD4;font-size:12px;padding:6px 10px;border-radius:8px}
+.pre pre{margin:0;padding:12px;overflow-x:auto;color:var(--codeInk);font:12.5px/1.55 ui-monospace,Menlo,monospace}
+.pre pre code{background:none;padding:0;color:inherit;font-size:inherit}
+.tablewrap{overflow-x:auto;margin:6px 0}
+.ai table{border-collapse:collapse;font-size:13.5px}
+.ai th,.ai td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.ai th{background:var(--soft)}
+details.think{background:var(--soft);border-radius:12px;padding:8px 12px;margin-bottom:8px;font-size:13px;color:var(--muted)}
+details.think summary{cursor:pointer;font-weight:500}
+details.think div{white-space:pre-wrap;margin-top:6px}
+details.steps .step{margin-top:8px}
+details.steps pre{margin:4px 0 0;padding:8px 10px;border-radius:8px;background:var(--code);color:var(--codeInk);font:12px/1.5 ui-monospace,Menlo,monospace;overflow-x:auto;white-space:pre}
+details.steps .out{white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,monospace;background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 8px;margin-top:4px}
+details.steps .out.bad{color:var(--danger)}
+.viz{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:6px 0;overflow:hidden}
+.viz .body{padding:8px;min-height:60px;display:flex;align-items:center;justify-content:center;overflow-x:auto}
+.viz .body img,.viz .body svg{max-width:100%;height:auto}
+.viz .vbar{display:flex;gap:4px;padding:2px 6px 6px;font-size:12.5px}
+.viz .vbar button{color:var(--accent);padding:6px 8px;border-radius:8px}
+.viz .wait{color:var(--muted);font-size:13px;display:flex;gap:8px;align-items:center}
+.viz .bad{color:var(--danger);font-size:13px;padding:6px;white-space:pre-wrap}
+.pre .head .acts{display:flex;gap:2px}
+.mimg{display:block;max-width:100%;max-height:420px;border-radius:12px;margin:6px 0;cursor:zoom-in;background:var(--soft)}
+.imgtap{display:block;width:100%;text-align:left;background:var(--soft);border-radius:12px;padding:10px 12px;margin:6px 0;font-size:13px;color:var(--muted)}
+#confirm{max-width:780px;margin:0 auto 8px;background:var(--surface);border:1px solid var(--accent);border-radius:16px;padding:10px 12px}
+#confirm .in{font:12px/1.5 ui-monospace,Menlo,monospace;background:var(--soft);border-radius:8px;padding:6px 8px;margin:6px 0;max-height:140px;overflow:auto;white-space:pre-wrap}
+#confirm .acts{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+#confirm .acts button{padding:8px 12px;border-radius:10px;font-size:14px;color:var(--accent)}
+#confirm .acts button.pri{background:var(--accent);color:var(--onAccent)}
+#pv{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#pv header{gap:6px}
+#pv iframe{flex:1;border:0;background:#fff;width:100%}
+#pv .pvbtn{color:var(--accent);padding:8px 10px;border-radius:8px;font-size:14px}
+.sources{margin-top:8px;font-size:13px}
+.sources a{display:block;color:var(--accent);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 0}
+.meta{display:flex;align-items:center;gap:2px;margin-top:4px;color:var(--muted);font-size:12px}
+.meta button{width:36px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center}
+.meta button svg{width:17px;height:17px}
+.meta .grow{flex:1}
+.err{background:var(--dangerBg);color:var(--ink);border-radius:12px;padding:10px 12px;font-size:13.5px;margin-top:6px}
+.writing{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.spin{width:14px;height:14px;border:2px solid var(--line2);border-top-color:var(--accent);border-radius:50%;animation:s 0.8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.cursor{display:inline-block;width:8px;height:16px;background:var(--accent);vertical-align:-3px;margin-left:2px;border-radius:1px;animation:b 1s step-end infinite}
+@keyframes b{50%{opacity:0}}
+footer{padding:6px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg)}
+.status{max-width:780px;margin:0 auto 6px;font-size:13px;background:var(--soft);border-radius:10px;padding:7px 12px}
+.composer{max-width:780px;margin:0 auto;border:1px solid var(--line2);border-radius:24px;background:var(--surface);padding:8px 8px 6px 14px}
+.composer textarea{width:100%;border:0;outline:0;background:transparent;resize:none;font-size:16px;max-height:160px;padding:4px 0}
+.row{display:flex;align-items:center;gap:2px}
+.row .grow{flex:1}
+.send{width:40px;height:40px;border-radius:20px;background:var(--accent);color:var(--onAccent);display:flex;align-items:center;justify-content:center}
+.send:disabled{background:var(--line2)}
+.send svg{width:20px;height:20px}
+.stop{background:var(--ink)}
+.stop span{width:12px;height:12px;background:var(--bg);border-radius:2px}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.pill{height:30px;padding:0 12px;border-radius:15px;border:1px solid var(--line2);background:var(--surface);font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.pill.on{background:var(--accentSoft);border-color:var(--accent);color:var(--accent);font-weight:500}
+.pill .x{opacity:.7}
+.drawer{position:fixed;inset:0 auto 0 0;width:min(330px,86vw);background:var(--bg);z-index:20;transform:translateX(-102%);transition:transform .2s;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);box-shadow:2px 0 12px rgba(0,0,0,.15)}
+.drawer.open{transform:none}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:15}
+.dhead{display:flex;align-items:center;padding:14px 14px 8px;gap:8px}
+.dhead b{font-size:20px;flex:1}
+.btn{height:40px;padding:0 16px;border-radius:20px;background:var(--accent);color:var(--onAccent);font-weight:600;font-size:14px}
+.btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--ink);font-weight:500}
+.search{margin:0 14px 8px;height:42px;border-radius:21px;border:1px solid var(--line2);background:var(--surface);padding:0 14px;outline:0;font-size:16px}
+.list{flex:1;overflow-y:auto;padding:0 8px}
+.group{font-size:12px;font-weight:600;color:var(--muted);padding:12px 10px 4px;letter-spacing:.3px}
+.item{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 10px;border-radius:12px;text-align:left;font-size:14px}
+.item span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item.cur{background:var(--accentSoft);font-weight:600}
+.dlinks{border-top:1px solid var(--line);padding:6px 8px calc(10px + env(safe-area-inset-bottom))}
+.dlinks button{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 10px;border-radius:12px;font-size:14px}
+.dlinks svg{width:20px;height:20px}
+.modal{position:fixed;inset:0;z-index:30;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.35)}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:88vh;border-radius:20px 20px 0 0;display:flex;flex-direction:column;padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.sheet h3{margin:4px 0 2px;font-size:19px}
+.sub{font-size:12.5px;color:var(--muted)}
+.sheet .scroll{overflow-y:auto;margin-top:8px}
+.mrow{display:flex;gap:10px;align-items:center;width:100%;padding:10px 8px;border-radius:12px;text-align:left}
+.mrow.sel{background:var(--accentSoft)}
+.mrow .id{font:500 13.5px ui-monospace,Menlo,monospace}
+.mrow .price{font-size:12px;text-align:right;white-space:nowrap}
+.badge{font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--accentSoft);color:var(--accent);margin-left:6px}
+.center{max-width:420px;margin:12vh auto 0;padding:24px;text-align:center}
+.center h1{font-size:24px;margin:8px 0}
+.field{width:100%;height:48px;border:1px solid var(--line2);border-radius:12px;background:var(--surface);padding:0 14px;font-size:18px;outline:0;margin-top:10px}
+.pinfield{text-align:center;letter-spacing:6px;font:600 24px ui-monospace,Menlo,monospace}
+.toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:13.5px;z-index:40;max-width:90vw}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--soft);padding:4px;border-radius:12px;margin:8px 0}
+.seg button{height:34px;border-radius:9px;font-size:13px}
+.seg button.on{background:var(--surface);font-weight:600}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+.big{font-size:30px;font-weight:700}
+.urow{padding:8px 4px;border-bottom:1px solid var(--line)}
+.urow .top{display:flex;justify-content:space-between;gap:8px}
+.bar{height:6px;border-radius:3px;background:var(--soft);margin:6px 0;overflow:hidden}
+.bar div{height:100%;background:var(--accent)}
+.empty{text-align:center;color:var(--muted);margin-top:18vh;padding:0 24px}
+.empty h2{color:var(--ink);margin:6px 0}
+.lock{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 </style>
 </head>
 <body>
-<header>
-  <img src="/icon.svg" alt="KAI Taz"><strong style="font-size:16px">KAI Taz</strong>
-  <span id="modeBadge" class="badge">Companion</span>
-  <div style="flex:1"></div>
-  <select id="selPalette" style="width:auto;margin:0;padding:4px 8px;font-size:12px">
-    <option value="terracotta">Terakota</option><option value="sky_blue">Biru Muda</option>
-    <option value="slate_gray">Abu-abu</option><option value="obsidian">Hitam</option>
-    <option value="sage_green">Hijau Sage</option><option value="lavender">Ungu</option>
-  </select>
-  <button class="pill" id="btnSwitchMode">Mode</button>
-  <button class="pill" id="btnLock">Kunci</button>
-</header>
-<main id="setupView" class="hidden"><div class="card">
-  <h3 style="margin:0 0 6px">Mode KAI Taz Web / PWA</h3>
-  <div style="display:flex;gap:8px;margin-bottom:14px">
-    <button class="pill active" id="tabComp">Companion HP</button><button class="pill" id="tabByok">Mandiri (BYOK)</button>
+
+<!-- Pairing -->
+<div id="pair" class="hidden">
+  <div class="center">
+    <img src="/icon.svg" alt="" width="56" height="56" style="border-radius:14px">
+    <h1>KAI Taz</h1>
+    <div class="seg" style="grid-template-columns:1fr 1fr"><button id="tabComp" class="on">Sambung ke HP</button><button id="tabByok">Pakai API key sendiri</button></div>
+    <div id="paneComp">
+      <p class="sub">Buka <b>Pengaturan › Companion &amp; PWA</b> di HP Android, masukkan PIN 6 angka di sini, lalu setujui di HP.</p>
+      <label class="sub" for="pinInput" style="display:block;margin-top:14px">PIN pairing</label>
+      <input id="pinInput" class="field pinfield" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      <label class="sub" for="devName" style="display:block;margin-top:10px">Nama perangkat ini</label>
+      <input id="devName" class="field" style="font-size:16px" value="iPhone">
+      <button class="btn" style="width:100%;margin-top:16px;height:48px" id="pairBtn">Sambungkan</button>
+    </div>
+    <div id="paneByok" class="hidden" style="text-align:left">
+      <p class="sub">Chat langsung dari browser ini ke penyedia, tanpa HP. Alat, catatan, dan alur kerja tidak tersedia di mode ini.</p>
+      <label class="sub" for="byokUrl">Alamat API</label><input id="byokUrl" class="field" style="font-size:16px" value="https://kenari.id/v1">
+      <label class="sub" for="byokKey" style="display:block;margin-top:10px">API key</label><input id="byokKey" class="field" style="font-size:16px" type="password" autocomplete="off">
+      <div id="byokPinBox"><label class="sub" for="byokPin" style="display:block;margin-top:10px">PIN untuk mengunci key di browser ini (opsional, minimal 6 angka)</label><input id="byokPin" class="field" style="font-size:16px" type="password" autocomplete="off"></div>
+      <p class="sub" id="byokNote"></p>
+      <button class="btn" style="width:100%;margin-top:12px;height:48px" id="byokBtn">Mulai</button>
+    </div>
+    <div id="paneUnlock" class="hidden">
+      <p class="sub">API key di browser ini terkunci.</p>
+      <label class="sub" for="unlockPin">PIN</label><input id="unlockPin" class="field pinfield" type="password">
+      <button class="btn" style="width:100%;margin-top:12px;height:48px" id="unlockBtn">Buka</button>
+      <button class="btn ghost" style="width:100%;margin-top:8px" id="forgetBtn">Hapus key dari browser ini</button>
+    </div>
+    <p class="sub" id="pairMsg" style="margin-top:10px" role="status"></p>
   </div>
-  <div id="paneComp">
-    <label>PIN Pairing 6 digit</label><input id="pairPin" placeholder="123456" maxlength="6">
-    <label style="display:block;margin-top:8px">Nama Perangkat</label><input id="pairName" value="Browser / iPhone">
-    <div style="margin-top:12px"><button class="primary" id="btnPair">Pasangkan (2 Langkah)</button></div>
-    <p id="pairMsg" style="font-size:12.5px;color:var(--muted)"></p>
+</div>
+
+<!-- Aplikasi -->
+<div id="app" class="app hidden">
+  <header>
+    <button class="iconbtn" id="menuBtn" aria-label="Buka riwayat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="titlebox">
+      <div class="title" id="title">Chat baru</div>
+      <button class="chip" id="modelChip" aria-label="Pilih model">pilih model ▾</button>
+    </div>
+    <button class="iconbtn" id="moreBtn" aria-label="Lainnya"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg></button>
+  </header>
+  <main id="main"><div class="msgs" id="msgs"></div></main>
+  <footer id="footer">
+    <div class="status hidden" id="status"></div>
+    <div id="confirm" class="hidden"></div>
+    <div class="composer">
+      <div class="pills" id="pills"></div>
+      <label for="input" class="hidden">Pesan</label>
+      <textarea id="input" rows="1" placeholder="Tulis pesan…"></textarea>
+      <div class="row">
+        <button class="iconbtn" id="attachBtn" aria-label="Lampirkan file atau foto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button>
+        <button class="iconbtn hidden" id="webBtn" aria-label="Cari web"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></button>
+        <div class="grow"></div>
+        <button class="send" id="sendBtn" aria-label="Kirim" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<!-- Drawer riwayat -->
+<div class="scrim hidden" id="scrim"></div>
+<nav class="drawer" id="drawer" aria-label="Riwayat">
+  <div class="dhead"><b>KAI Taz</b><button class="btn" id="newBtn">+ Chat baru</button></div>
+  <input class="search" id="search" placeholder="Cari judul & isi pesan" aria-label="Cari">
+  <div class="list" id="list"></div>
+  <div class="dlinks">
+    <button id="notesBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Catatan</button>
+    <button id="wfBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v3a3 3 0 0 0 3 3h4.5"/></svg>Alur kerja</button>
+    <button id="themeBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>Tema</button>
+    <button id="usageBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Pemakaian</button>
   </div>
-  <div id="paneByok" class="hidden">
-    <label>Base URL</label><input id="byokUrl" value="https://api.kenari.id/v1">
-    <label style="display:block;margin-top:8px">Model ID</label><input id="byokModel" value="claude-sonnet-4">
-    <label style="display:block;margin-top:8px">API Key</label><input id="byokKey" type="password" placeholder="sk-...">
-    <label style="display:block;margin-top:8px">PIN Enkripsi Browser (opsional)</label><input id="byokPin" type="password" placeholder="4-8 digit">
-    <div style="margin-top:12px"><button class="primary" id="btnSaveByok">Mulai Chat Mandiri</button></div>
-  </div>
-</div></main>
-<main id="lockView" class="hidden"><div class="card" style="max-width:360px;margin:40px auto;text-align:center">
-  <img src="/icon.svg" style="width:48px;height:48px;border-radius:12px"><h3>KAI Taz Terkunci</h3>
-  <input id="unlockPin" type="password" placeholder="PIN browser"><div style="margin-top:12px"><button class="primary" id="btnUnlock" style="width:100%">Buka Kunci</button></div>
-  <p id="lockErr" style="color:#b42318;font-size:12.5px"></p>
-</div></main>
-<main id="chatView" class="hidden">
-  <div style="display:flex;gap:8px;margin-bottom:12px"><button class="ghost" id="btnNewChat">+ Chat Baru</button><button class="ghost" id="btnExport">Ekspor JSON</button></div>
-  <div id="messages"></div>
-</main>
-<div id="composerBar" class="composer hidden"><input id="msgInput" placeholder="Tulis pesan…" style="margin:0;flex:1"><button class="primary" id="btnSend">Kirim</button></div>
+</nav>
+
+<div class="modal hidden" id="modal"><div class="sheet" id="sheet"></div></div>
+<input type="file" id="file" class="hidden" multiple>
+<div class="toast hidden" id="toast"></div>
+
 <script>
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
-const $ = id => document.getElementById(id);
-const pal = localStorage.getItem('kt_palette') || 'terracotta';
-document.documentElement.setAttribute('data-palette', pal); $('selPalette').value = pal;
-$('selPalette').onchange = e => { document.documentElement.setAttribute('data-palette', e.target.value); localStorage.setItem('kt_palette', e.target.value); };
-async function deriveKey(pin, salt){ const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'}, km, {name:'AES-GCM',length:256}, false, ['encrypt','decrypt']); }
-async function enc(t, p){ const s=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12)), k=await deriveKey(p,s), c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(t))); return btoa(String.fromCharCode(...s,...iv,...c)); }
-async function dec(b, p){ const r=Uint8Array.from(atob(b),c=>c.charCodeAt(0)), k=await deriveKey(p,r.slice(0,16)); return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:r.slice(16,28)},k,r.slice(28))); }
-let mode = localStorage.getItem('kt_mode')||'companion', compToken = localStorage.getItem('kt_comp_token')||'', byokCfg = null, convId = null, hist = JSON.parse(localStorage.getItem('kt_byok_history')||'[]');
-function show(v){ ['setupView','lockView','chatView'].forEach(x=>$(x).classList.toggle('hidden',x!==v)); $('composerBar').classList.toggle('hidden',v!=='chatView'); $('modeBadge').textContent = mode==='companion'?'Companion HP':'Mandiri BYOK'; }
-$('tabComp').onclick=()=>{ $('tabComp').classList.add('active'); $('tabByok').classList.remove('active'); $('paneComp').classList.remove('hidden'); $('paneByok').classList.add('hidden'); };
-$('tabByok').onclick=()=>{ $('tabByok').classList.add('active'); $('tabComp').classList.remove('active'); $('paneByok').classList.remove('hidden'); $('paneComp').classList.add('hidden'); };
-$('btnSwitchMode').onclick=()=>show('setupView'); $('btnLock').onclick=()=>localStorage.getItem('kt_byok_enc')?(byokCfg=null,show('lockView')):show('setupView');
-$('btnPair').onclick=async()=>{ $('pairMsg').textContent='Menunggu persetujuan di HP…'; try{ const r=await fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pairPin').value,name:$('pairName').value})}); const d=await r.json(); if(!r.ok)throw new Error(d.error); compToken=d.token; mode='companion'; localStorage.setItem('kt_mode','companion'); localStorage.setItem('kt_comp_token',compToken); show('chatView'); }catch(e){ $('pairMsg').textContent='Error: '+e.message; } };
-$('btnSaveByok').onclick=async()=>{ const cfg={url:$('byokUrl').value.trim().replace(/\/$/,''),model:$('byokModel').value.trim(),key:$('byokKey').value.trim()}; if(!cfg.key)return alert('Isi API Key'); const p=$('byokPin').value.trim(); if(p)localStorage.setItem('kt_byok_enc',await enc(JSON.stringify(cfg),p)); else { sessionStorage.setItem('kt_byok_sess',JSON.stringify(cfg)); localStorage.removeItem('kt_byok_enc'); } byokCfg=cfg; mode='byok'; localStorage.setItem('kt_mode','byok'); show('chatView'); render(); };
-$('btnUnlock').onclick=async()=>{ try{ byokCfg=JSON.parse(await dec(localStorage.getItem('kt_byok_enc'),$('unlockPin').value)); $('lockErr').textContent=''; show('chatView'); render(); }catch{ $('lockErr').textContent='PIN salah'; } };
-function render(){ $('messages').innerHTML=hist.map(m=>`<div class="msg ${m.role==='user'?'user':'ai'}">${m.content.replace(/</g,'&lt;')}</div>`).join(''); }
-$('btnNewChat').onclick=()=>{ convId=null; hist=[]; localStorage.setItem('kt_byok_history','[]'); render(); };
-$('btnExport').onclick=()=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'KAI Taz',hist},null,2)],{type:'application/json'})); a.download='kaitaz-chat.json'; a.click(); };
-$('btnSend').onclick=async()=>{ const t=$('msgInput').value.trim(); if(!t)return; $('msgInput').value=''; hist.push({role:'user',content:t}); render();
-  if(mode==='companion'){ const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+compToken},body:JSON.stringify({conversationId:convId,text:t})}); const d=await r.json(); convId=d.conversationId; hist.push({role:'assistant',content:'Memproses di HP…'}); render(); setTimeout(async()=>{ const cr=await fetch('/api/conversations/'+convId,{headers:{'Authorization':'Bearer '+compToken}}); if(cr.ok){ hist=(await cr.json()).messages; render(); } },2500); }
-  else { const ai={role:'assistant',content:'Menulis…'}; hist.push(ai); render(); try{ const r=await fetch(byokCfg.url+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+byokCfg.key},body:JSON.stringify({model:byokCfg.model,stream:false,messages:hist.slice(0,-1)})}); const d=await r.json(); ai.content=d.choices?.[0]?.message?.content||JSON.stringify(d); }catch(e){ ai.content='Error: '+e.message; } localStorage.setItem('kt_byok_history',JSON.stringify(hist)); render(); }
+"use strict";
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} }
 };
-if(mode==='byok'&&localStorage.getItem('kt_byok_enc'))show('lockView'); else if(mode==='byok'&&sessionStorage.getItem('kt_byok_sess')){ byokCfg=JSON.parse(sessionStorage.getItem('kt_byok_sess')); show('chatView'); render(); } else if(mode==='companion'&&compToken){ show('chatView'); render(); } else show('setupView');
+const S = {
+  token: store.get("kt_comp_token"),
+  priv: null,           // sesi chat privat (hanya di memori)
+  state: null,
+  modelId: null,
+  convs: [], privConvs: [],
+  cur: null,            // {id,title,isPrivate}
+  newPrivate: false,
+  messages: [],
+  busy: false,
+  files: [],            // [{name,text}]
+  view: "chat",         // chat | usage
+  period: 2,
+  pollTimer: null,
+  mode: store.get("kt_mode") || "companion",  // companion | byok
+  agent: false
+};
+document.documentElement.setAttribute("data-palette", store.get("kt_palette") || "terracotta");
+
+// ---------------- Util ----------------
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmtRp(n){ return n == null ? "—" : "Rp" + Number(n).toLocaleString("id-ID"); }
+function fmtTok(n){
+  n = Number(n || 0);
+  const short = (v, s) => (Math.round(v * 10) / 10).toString().replace(".", ",").replace(/,0$/, "") + s;
+  if (n >= 1e6) return short(n / 1e6, "M");
+  if (n >= 1e3) return short(n / 1e3, "K");
+  return String(n);
+}
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add("hidden"), 3500);
+}
+function copyText(text){
+  if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(() => toast("Disalin")); return; }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+  try { document.execCommand("copy"); toast("Disalin"); } catch(e) { toast("Gagal menyalin"); }
+  document.body.removeChild(ta);
+}
+function headers(){
+  const h = {"Content-Type": "application/json"};
+  if (S.token) h["Authorization"] = "Bearer " + S.token;
+  if (S.priv) h["X-Private-Session"] = S.priv;
+  return h;
+}
+async function api(path, opts){
+  opts = opts || {};
+  if (S.mode === "byok" && path !== "/api/pair") return BYOK.api(path, opts);
+  const r = await fetch(path, {method: opts.method || "GET", headers: headers(), body: opts.body ? JSON.stringify(opts.body) : undefined});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/api/pair") { S.token = null; store.set("kt_comp_token", null); showPair(); throw new Error(j.message || "Perlu pairing ulang"); }
+  if (r.status === 403 && j.error === "private_locked") { S.priv = null; }
+  if (!r.ok) { const e = new Error(j.message || ("Error " + r.status)); e.code = j.error; e.status = r.status; throw e; }
+  return j;
+}
+
+// ---------------- Markdown ----------------
+function privateHost(h){
+  h = String(h || "").toLowerCase();
+  return h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || h.startsWith("[") || h.indexOf(":") >= 0;
+}
+function imgAuto(){
+  const st = S.state || {};
+  const priv = (S.cur && S.cur.isPrivate) || (!S.cur && S.newPrivate);
+  return (st.imageLoad || "auto") === "auto" && !(priv && st.imagePrivateTap !== false);
+}
+function imgHtml(url, alt){
+  let host = "";
+  try { const u = new URL(url); if (u.protocol !== "https:" && u.protocol !== "http:") throw 0; host = u.hostname; } catch(e) { return '<span class="sub">[gambar tidak valid]</span>'; }
+  if (privateHost(host)) return '<span class="sub">[gambar dari alamat lokal diblokir]</span>';
+  if (!imgAuto()) return '<button class="imgtap" data-img="' + esc(url) + '" data-alt="' + esc(alt) + '">🖼 ' + esc(alt || "Gambar") + ' · ketuk untuk memuat dari ' + esc(host) + '</button>';
+  return '<img class="mimg" src="' + esc(url) + '" alt="' + esc(alt) + '" loading="lazy" referrerpolicy="no-referrer">';
+}
+function inline(s){
+  const imgs = [];
+  s = String(s).replace(/!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g, (m, alt, url) => { imgs.push(imgHtml(url, alt)); return "\u0000" + (imgs.length - 1) + "\u0000"; });
+  s = esc(s);
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  s = s.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>");
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  s = s.replace(/\u0000(\d+)\u0000/g, (m, i) => imgs[Number(i)] || "");
+  return s;
+}
+function md(src){
+  const lines = String(src || "").replace(/\r\n/g, "\n").split("\n");
+  let out = "", para = [], list = null;
+  const flushPara = () => { if (para.length) { out += "<p>" + para.map(inline).join("<br>") + "</p>"; para = []; } };
+  const flushList = () => { if (list) { out += "<" + list.tag + ">" + list.items.map(i => "<li>" + inline(i) + "</li>").join("") + "</" + list.tag + ">"; list = null; } };
+  const flush = () => { flushPara(); flushList(); };
+  const sep = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+  const cells = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], t = line.trim();
+    if (t.startsWith("```")) {
+      flush();
+      const lang = t.slice(3).trim(); const code = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) { code.push(lines[i]); i++; }
+      const closed = i < lines.length, lg = lang.toLowerCase().split(" ")[0];
+      if (lg === "chart" || lg === "mermaid") { out += vizHtml(lg, code.join("\n"), closed); continue; }
+      const pv = (closed && (lg === "html" || lg === "htm")) ? '<button data-preview>▶ Pratinjau</button>' : "";
+      out += '<div class="pre"><div class="head"><span>' + esc(lang || "kode") + '</span><span class="acts">' + pv + '<button data-copy>Salin</button></span></div><pre><code>' + esc(code.join("\n")) + "</code></pre></div>";
+      continue;
+    }
+    if (t.startsWith("|") && i + 1 < lines.length && sep.test(lines[i + 1])) {
+      flush();
+      const head = cells(t); i += 2; const rows = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) { rows.push(cells(lines[i])); i++; }
+      i--;
+      out += '<div class="tablewrap"><table><tr>' + head.map(h => "<th>" + inline(h) + "</th>").join("") + "</tr>" +
+        rows.map(r => "<tr>" + head.map((_, k) => "<td>" + inline(r[k] || "") + "</td>").join("") + "</tr>").join("") + "</table></div>";
+      continue;
+    }
+    let m;
+    if ((m = t.match(/^(#{1,3})\s+(.*)$/))) { flush(); out += "<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">"; continue; }
+    if (/^(---|\*\*\*|___)$/.test(t)) { flush(); out += "<hr>"; continue; }
+    if (t.startsWith(">")) { flush(); out += "<blockquote>" + inline(t.replace(/^>\s?/, "")) + "</blockquote>"; continue; }
+    if ((m = t.match(/^[-*+]\s+(?:\[( |x|X)\]\s+)?(.*)$/))) {
+      flushPara();
+      const item = (m[1] ? (m[1] === " " ? "☐ " : "☑ ") : "") + m[2];
+      if (!list || list.tag !== "ul") { flushList(); list = {tag: "ul", items: []}; }
+      list.items.push(item); continue;
+    }
+    if ((m = t.match(/^\d+[.)]\s+(.*)$/))) {
+      flushPara();
+      if (!list || list.tag !== "ol") { flushList(); list = {tag: "ol", items: []}; }
+      list.items.push(m[1]); continue;
+    }
+    if (!t) { flush(); continue; }
+    flushList(); para.push(line);
+  }
+  flush();
+  return out;
+}
+
+// ---------------- Grafik, diagram, pratinjau HTML, jejak kode ----------------
+const VIZ = {cache: new Map(), libs: {}};
+const palette = () => document.documentElement.getAttribute("data-palette") || "terracotta";
+const isDark = () => palette() === "obsidian" || (palette() === "terracotta" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+function b64(s){ return btoa(unescape(encodeURIComponent(s))); }
+function unb64(s){ return decodeURIComponent(escape(atob(s))); }
+function vizKey(kind, src){ return kind + "|" + (isDark() ? 1 : 0) + "|" + src; }
+function vizHtml(kind, src, closed){
+  const label = kind === "chart" ? "grafik" : "diagram";
+  if (!closed) return '<div class="viz"><div class="body"><div class="wait"><div class="spin"></div>Menyiapkan ' + label + '…</div></div></div>';
+  const hit = VIZ.cache.get(vizKey(kind, src));
+  const body = hit ? (hit.error ? '<div class="bad">Gagal menggambar ' + label + ": " + esc(hit.error) + "</div>" : hit.html) : '<div class="wait"><div class="spin"></div>Menggambar ' + label + '…</div>';
+  return '<div class="viz" data-kind="' + kind + '" data-src="' + b64(src) + '"' + (hit ? ' data-done="1"' : "") + '><div class="body">' + body + '</div><div class="vbar">' +
+    (hit && hit.error ? '<button data-vizact="fix">Perbaiki</button>' : '<button data-vizact="open">Buka besar</button><button data-vizact="png">Simpan PNG</button>') +
+    '<button data-vizact="src">' + (kind === "chart" ? "Data" : "Kode") + "</button></div></div>";
+}
+function loadLib(name){
+  if (!VIZ.libs[name]) VIZ.libs[name] = new Promise((res, rej) => {
+    const sc = document.createElement("script"); sc.src = "/lib/" + name; sc.onload = res; sc.onerror = () => { delete VIZ.libs[name]; rej(new Error("Gagal memuat " + name)); };
+    document.head.appendChild(sc);
+  });
+  return VIZ.libs[name];
+}
+async function renderViz(kind, src){
+  const dark = isDark();
+  await loadLib("kai-visual.js");
+  if (kind === "chart") {
+    await loadLib("chart.umd.min.js");
+    const spec = JSON.parse(src);
+    const cfg = KaiVisual.toChartConfig(spec, dark);
+    cfg.options.responsive = false; cfg.options.devicePixelRatio = 2;
+    cfg.plugins = [KaiVisual.bgPlugin(dark)];
+    Chart.defaults.color = dark ? "#E3E4E8" : "#1A1C1E";
+    const holder = document.createElement("div"); holder.style.cssText = "position:absolute;left:-9999px;top:0";
+    const cv = document.createElement("canvas"); cv.width = 560; cv.height = 360; cv.style.width = "560px"; cv.style.height = "360px";
+    holder.appendChild(cv); document.body.appendChild(holder);
+    try { const ch = new Chart(cv, cfg); const url = ch.toBase64Image("image/png", 1); ch.destroy(); return {html: '<img alt="grafik" src="' + url + '">', png: url}; }
+    finally { holder.remove(); }
+  }
+  await loadLib("mermaid.min.js");
+  const holder = document.createElement("div"); holder.style.cssText = "position:absolute;left:-9999px;top:0;width:800px";
+  document.body.appendChild(holder);
+  try { const svg = await KaiVisual.renderMermaid(holder, src, dark); return {html: holder.innerHTML, svg: svg}; }
+  finally { holder.remove(); }
+}
+function hydrateViz(root){
+  root.querySelectorAll(".viz[data-src]:not([data-done])").forEach(el => {
+    el.setAttribute("data-done", "1");
+    const kind = el.getAttribute("data-kind"), src = unb64(el.getAttribute("data-src"));
+    const key = vizKey(kind, src);
+    if (VIZ.cache.has(key)) return;
+    renderViz(kind, src).then(r => VIZ.cache.set(key, r)).catch(e => VIZ.cache.set(key, {error: String(e && e.message || e)}))
+      .then(() => { if (S.view === "chat") renderMessages(false); });
+  });
+}
+async function vizAction(btn){
+  const el = btn.closest(".viz"), act = btn.getAttribute("data-vizact");
+  const kind = el.getAttribute("data-kind"), src = unb64(el.getAttribute("data-src"));
+  const hit = VIZ.cache.get(vizKey(kind, src)) || {};
+  if (act === "src") { const ex = el.querySelector("pre"); if (ex) ex.remove(); else { const pre = document.createElement("pre"); pre.style.cssText = "margin:0 8px 8px;padding:8px;border-radius:8px;background:var(--code);color:var(--codeInk);font:12px ui-monospace,Menlo,monospace;overflow-x:auto"; pre.textContent = src; el.appendChild(pre); } return; }
+  if (act === "fix") { $("input").value = "Blok ```" + kind + " gagal digambar dengan error: " + (hit.error || "") + "\nTolong perbaiki dan tulis ulang bloknya."; autoGrow(); updateSend(); $("input").focus(); return; }
+  let png = hit.png;
+  if (!png && hit.svg) { try { png = await KaiVisual.svgToPng(hit.svg, isDark(), 2); } catch(e) { toast(e.message); return; } }
+  if (!png) return;
+  if (act === "png") {
+    try {
+      const blob = await (await fetch(png)).blob();
+      const file = new File([blob], "kaitaz_" + kind + ".png", {type: "image/png"});
+      if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file]}); return; }
+    } catch(e) { if (e && e.name === "AbortError") return; }
+  }
+  // Buka besar (atau fallback simpan): tampilkan gambar; tekan lama untuk menyimpan ke Foto.
+  openPreview('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=8"><body style="margin:0;background:' + (isDark() ? "#1B1D21" : "#fff") + '"><img src="' + png + '" style="width:100%;height:auto"><p style="font:13px sans-serif;color:#888;padding:8px">Tekan lama gambar untuk menyimpan.</p></body>', true);
+}
+function codeBlocks(src){
+  const lines = String(src || "").replace(/\r\n/g, "\n").split("\n"), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (!t.startsWith("```")) continue;
+    const lang = t.slice(3).trim().toLowerCase().split(" ")[0], code = [];
+    i++;
+    while (i < lines.length && !lines[i].trim().startsWith("```")) { code.push(lines[i]); i++; }
+    out.push({lang, code: code.join("\n")});
+  }
+  return out;
+}
+/** Gabungkan blok html/css/js satu jawaban (sama seperti PreviewBuilder di Android). */
+function previewDoc(content){
+  const bl = codeBlocks(content);
+  const htmls = bl.filter(b => b.lang === "html" || b.lang === "htm" || b.lang === "xhtml");
+  if (!htmls.length) return "";
+  let doc = htmls[htmls.length - 1].code;
+  const css = bl.filter(b => b.lang === "css").map(b => b.code).join("\n");
+  const js = bl.filter(b => b.lang === "js" || b.lang === "javascript").map(b => b.code).join("\n;\n");
+  if (!/<html|<body/i.test(doc)) doc = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>\n' + doc + "\n</body></html>";
+  if (css.trim()) doc = /<\/head>/i.test(doc) ? doc.replace(/<\/head>/i, "<style>\n" + css + "\n</style></head>") : "<style>\n" + css + "\n</style>" + doc;
+  if (js.trim()) { const k = doc.toLowerCase().lastIndexOf("</body>"); const sc = "<script>\n" + js + "\n<\/script>"; doc = k >= 0 ? doc.slice(0, k) + sc + doc.slice(k) : doc + sc; }
+  return doc;
+}
+function openPreview(doc, plain){
+  if (!doc) return;
+  const csp = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'";
+  const hook = '<meta http-equiv="Content-Security-Policy" content="' + csp + '"><script>(function(){function s(m){try{parent.postMessage({kaiPreviewError:String(m)},"*")}catch(e){}}' +
+    'window.addEventListener("error",function(e){s((e.message||"Error")+(e.lineno?" (baris "+e.lineno+")":""))});' +
+    'window.addEventListener("unhandledrejection",function(e){s("Promise ditolak: "+(e.reason&&e.reason.message||e.reason))});' +
+    'var ce=console.error;console.error=function(){s(Array.prototype.join.call(arguments," "));ce&&ce.apply(console,arguments)}})()<\/script>';
+  const full = plain ? doc : (/<head[^>]*>/i.test(doc) ? doc.replace(/<head[^>]*>/i, m => m + hook) : hook + doc);
+  closePreview();
+  const wrap = document.createElement("div"); wrap.id = "pv";
+  wrap.innerHTML = '<header><button class="pvbtn" id="pvClose">Tutup</button><div class="titlebox"><div class="title">Pratinjau</div><div class="sub" id="pvInfo">' + (plain ? "" : "Internet diblokir di pratinjau") + '</div></div><button class="pvbtn hidden" id="pvFix">Perbaiki</button></header>';
+  const fr = document.createElement("iframe");
+  fr.setAttribute("sandbox", "allow-scripts"); // tanpa allow-same-origin: tidak bisa membaca token/data app
+  fr.setAttribute("referrerpolicy", "no-referrer");
+  fr.srcdoc = full; wrap.appendChild(fr); document.body.appendChild(wrap);
+  const errs = [];
+  VIZ.pvListener = (e) => {
+    if (e.source !== fr.contentWindow || !e.data || !e.data.kaiPreviewError) return;
+    errs.push(e.data.kaiPreviewError); $("pvInfo").textContent = errs.length + " error di konsol"; $("pvFix").classList.remove("hidden");
+  };
+  window.addEventListener("message", VIZ.pvListener);
+  $("pvClose").onclick = closePreview;
+  $("pvFix").onclick = () => {
+    $("input").value = "Pratinjau HTML menampilkan error berikut:\n" + errs.slice(0, 10).map(x => "- " + x.slice(0, 300)).join("\n") + "\nTolong perbaiki kodenya dan tulis ulang lengkap.";
+    closePreview(); autoGrow(); updateSend(); $("input").focus();
+  };
+}
+function closePreview(){
+  const el = $("pv"); if (el) el.remove();
+  if (VIZ.pvListener) { window.removeEventListener("message", VIZ.pvListener); VIZ.pvListener = null; }
+}
+function stepLabel(s){
+  const t = s.title || s.name;
+  switch (s.kind) {
+    case "search": return "Cari web"; case "link": return "Baca link"; case "time": return "Tanggal & waktu";
+    case "js": return "Alat JS · " + t; case "http": return "Alat API · " + t; case "mcp": return "MCP · " + t;
+    case "code": case undefined: case null: case "": return "JavaScript";
+    default: return t;
+  }
+}
+function stepsHtml(steps, streaming){
+  const running = steps.some(s => s.running), bad = steps.filter(s => s.error).length;
+  const allCode = steps.every(s => !s.kind || s.kind === "code");
+  const title = running ? "Menjalankan " + stepLabel(steps.filter(s => s.running).pop()) + "… (langkah " + steps.length + ")"
+    : (allCode ? "Kode yang dijalankan (" : "Langkah alat (") + steps.length + ")" + (bad ? " · " + bad + (allCode ? " error" : " gagal") : "");
+  return '<details class="think steps"><summary>' + title + "</summary>" + steps.map((s, k) =>
+    '<div class="step"><div class="sub">' + (k + 1) + ". " + esc(stepLabel(s)) + (s.ms ? " · " + s.ms + " ms" : "") + "</div><pre>" + esc(s.code) + "</pre>" +
+    (s.images && s.images.length ? s.images.slice(0, 6).map(u => imgHtml(u, "")).join("") : "") +
+    (s.running ? '<div class="out">Berjalan…</div>' : '<div class="out' + (s.error ? " bad" : "") + '">' + esc(s.output) + "</div>") + "</div>").join("") + "</details>";
+}
+
+// ---------------- Pairing ----------------
+function showPair(){
+  $("app").classList.add("hidden"); $("pair").classList.remove("hidden");
+  closeDrawer(); pairTab(S.mode === "byok" ? "byok" : "comp");
+}
+$("pairBtn").onclick = async () => {
+  const pin = $("pinInput").value.trim(), name = $("devName").value.trim() || "iPhone";
+  $("pairMsg").textContent = "Setujui permintaan ini di layar HP…"; $("pairBtn").disabled = true;
+  try {
+    const j = await api("/api/pair", {method: "POST", body: {pin, name}});
+    S.token = j.token; store.set("kt_comp_token", j.token); setMode("companion");
+    $("pinInput").value = ""; $("pairMsg").textContent = "";
+    boot();
+  } catch(e) { $("pairMsg").textContent = e.message; }
+  $("pairBtn").disabled = false;
+};
+
+// ---------------- State & model ----------------
+async function loadState(){
+  S.state = await api("/api/state");
+  if (!S.modelId) S.modelId = S.state.defaultModel || (S.state.models[0] && S.state.models[0].id) || null;
+  renderHeader(); renderPills();
+  $("webBtn").classList.remove("hidden");
+  $("notesBtn").classList.toggle("hidden", S.mode === "byok" || !S.state.full); $("wfBtn").classList.toggle("hidden", S.mode === "byok" || !S.state.full);
+  $("webBtn").classList.toggle("hidden", S.mode === "byok");
+  if (!store.get("kt_palette") && S.state.palette) { document.documentElement.setAttribute("data-palette", S.state.palette); }
+  if (!S.state.hasKey) toast("API key belum diisi di HP (Pengaturan › Penyedia).");
+}
+function renderHeader(){
+  const t = S.view === "usage" ? "Pemakaian" : S.view === "wf" ? "Alur kerja" : S.view === "notes" ? "Catatan" : (S.cur ? S.cur.title : (S.newPrivate ? "Chat privat baru" : "Chat baru"));
+  const lock = (S.cur && S.cur.isPrivate) || (!S.cur && S.newPrivate);
+  $("title").innerHTML = (lock ? '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' : "") + esc(t);
+  $("modelChip").textContent = (S.modelId || "pilih model") + " ▾";
+  $("modelChip").classList.toggle("hidden", S.view !== "chat");
+  $("footer").classList.toggle("hidden", S.view !== "chat");
+}
+function openModels(){
+  const models = (S.state && S.state.models) || [];
+  const html = '<h3>Pilih model</h3><div class="sub">' + esc(S.state.provider.name || "") + ' · harga per 1 juta token (masuk / keluar)</div>' +
+    '<input class="search" style="margin:10px 0 0" id="mq" placeholder="Cari model">' +
+    '<div class="scroll" id="mlist"></div>';
+  openSheet(html);
+  const draw = () => {
+    const q = $("mq").value.toLowerCase();
+    $("mlist").innerHTML = models.filter(m => !q || m.id.toLowerCase().includes(q)).map(m =>
+      '<button class="mrow' + (m.id === S.modelId ? " sel" : "") + '" data-model="' + esc(m.id) + '"><div style="flex:1;min-width:0"><div class="id">' + esc(m.id) +
+      (m.free ? '<span class="badge">Gratis</span>' : "") + '</div><div class="sub">' + ({image: "Membuat gambar", tts: "Membuat suara", stt: "Transkrip audio", video: "Membuat video", music: "Membuat lagu"}[m.mode] || (m.vision ? "Teks, bisa melihat gambar" : "Teks")) + (m.context ? " · " + fmtTok(m.context) : "") + '</div></div>' +
+      '<div class="price">' + (m.input || m.output ? fmtRp(m.input) + '<br>' + fmtRp(m.output) : "") + '</div></button>').join("") || '<p class="sub">Tidak ada model yang cocok.</p>';
+  };
+  $("mq").oninput = draw; draw();
+  $("mlist").onclick = async (ev) => {
+    const b = ev.target.closest("[data-model]"); if (!b) return;
+    S.modelId = b.getAttribute("data-model"); closeSheet(); renderHeader();
+    api("/api/model", {method: "POST", body: {modelId: S.modelId}}).catch(() => {});
+  };
+}
+
+// ---------------- Alat (Kenari) & lampiran ----------------
+function renderPills(){
+  const p = [];
+  if (S.agent) p.push('<button class="pill on" data-agent>Mode agen <span class="x">✕</span></button>');
+  S.files.forEach((f, i) => p.push('<button class="pill" data-file="' + i + '">📄 ' + esc(f.name) + (f.busy ? ' · mengunggah…' : f.kind === "image" ? "" : ' · ≈' + fmtTok(f.tokens) + ' tok') + ' <span class="x">✕</span></button>'));
+  $("pills").innerHTML = p.join("");
+  $("pills").classList.toggle("hidden", p.length === 0);
+  $("webBtn").style.color = (S.agent || (S.appTools || []).some(t => t.on)) ? "var(--accent)" : "";
+  updateSend();
+}
+$("pills").onclick = (ev) => {
+  const f = ev.target.closest("[data-file]");
+  if (ev.target.closest("[data-agent]")) { S.agent = false; renderPills(); }
+  if (f) { S.files.splice(Number(f.getAttribute("data-file")), 1); renderPills(); }
+};
+S.appTools = []; S.toolsOff = [];
+async function loadAppTools(){
+  try {
+    const q = S.cur ? ("conversationId=" + encodeURIComponent(S.cur.id)) : ("private=" + (S.newPrivate ? "1" : "0"));
+    const j = await api("/api/apptools?" + q);
+    S.appTools = (j.tools || []).map(t => Object.assign(t, {on: S.cur ? t.on : S.toolsOff.indexOf(t.name) < 0}));
+  } catch(e) { S.appTools = []; }
+  renderPills();
+}
+$("webBtn").onclick = async () => {
+  await loadAppTools();
+  let h = '<h3>Mode &amp; alat</h3><button class="mrow" data-agent><div style="flex:1"><b>Mode agen</b><div class="sub">AI membuat rencana dan boleh bekerja lebih banyak langkah</div></div>' + (S.agent ? "✓" : "") + '</button>' +
+    '<div class="sub" style="margin-top:8px">Alat untuk chat ini (diatur di HP › Pengaturan)</div><div class="scroll" id="tl">';
+  if (!S.appTools.length) h += '<div class="sub">Belum ada alat aktif' + (S.newPrivate || (S.cur && S.cur.isPrivate) ? " untuk chat privat" : "") + '.</div>';
+  S.appTools.forEach(t => {
+    h += '<button class="mrow" data-a="' + esc(t.name) + '"><div style="flex:1"><b>' + esc(t.title) + '</b><div class="sub">' + esc(t.name) + '</div></div>' + (t.on ? "✓" : "") + '</button>';
+  });
+  openSheet(h + "</div>");
+  $("sheet").onclick = async (ev) => {
+    if (ev.target.closest("[data-agent]")) { S.agent = !S.agent; closeSheet(); renderPills(); return; }
+    const a = ev.target.closest("[data-a]"); if (!a) return;
+    const name = a.getAttribute("data-a"); const t = S.appTools.find(x => x.name === name); if (!t) return;
+    t.on = !t.on; closeSheet();
+    if (S.cur) { try { await api("/api/apptools", {method: "POST", body: {conversationId: S.cur.id, name, enabled: t.on}}); } catch(e) { toast(e.message); } }
+    else { S.toolsOff = S.appTools.filter(x => !x.on).map(x => x.name); }
+    renderPills();
+  };
+};
+function showConfirm(ev){
+  const el = $("confirm");
+  if (!ev) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+  if (ev.question) {
+    el.innerHTML = '<b>' + esc(ev.kind === "biaya" ? ev.title : "Agent bertanya") + '</b><div style="margin:6px 0;white-space:pre-wrap">' + esc(ev.input) + '</div>' +
+      (ev.options || []).map((o, i) => '<button class="btn ghost" style="display:block;width:100%;height:auto;padding:10px 14px;border-radius:14px;text-align:left;margin:6px 0" data-o="' + i + '">' + esc(o.text) + (o.note ? '<br><span class="sub">' + esc(o.note) + '</span>' : '') + '</button>').join("") +
+      (ev.kind === "biaya" ? "" : '<textarea data-own class="search" rows="2" style="width:100%;height:auto;padding:10px 14px;border-radius:14px;margin:6px 0" placeholder="Atau tulis jawabanmu" aria-label="Jawabanmu"></textarea><div class="acts"><button data-d="deny">Lewati</button><button class="pri" data-ans>Kirim</button></div>');
+    el.classList.remove("hidden");
+    el.onclick = async (e) => {
+      const o = e.target.closest("[data-o]"), own = el.querySelector("[data-own]");
+      const d = o ? ev.options[+o.getAttribute("data-o")].text : e.target.closest("[data-ans]") ? (own.value || "").trim() : e.target.closest("[data-d]") ? "deny" : "";
+      if (!d) return;
+      el.classList.add("hidden");
+      try { await api("/api/confirm", {method: "POST", body: {id: ev.id, decision: d}}); } catch(err) { toast(err.message); el.classList.remove("hidden"); }
+    };
+    return;
+  }
+  el.innerHTML = '<b>Izinkan model menjalankan alat ini?</b><div class="sub">' + esc(ev.title) + ' · ' + esc(ev.tool) + '</div><div class="in">' + esc(ev.input) + '</div>' +
+    '<div class="acts"><button data-d="deny">Tolak</button><button data-d="chat">Izinkan di chat ini</button><button class="pri" data-d="once">Izinkan</button></div>';
+  el.classList.remove("hidden");
+  el.onclick = async (e) => {
+    const b = e.target.closest("[data-d]"); if (!b) return;
+    el.classList.add("hidden");
+    try { await api("/api/confirm", {method: "POST", body: {id: ev.id, decision: b.getAttribute("data-d")}}); } catch(err) { toast(err.message); }
+  };
+}
+$("attachBtn").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const picked = Array.from($("file").files); $("file").value = "";
+  for (const f of picked) {
+    if (S.files.length >= 8) { toast("Maksimal 8 file"); break; }
+    if (f.size > 25 * 1024 * 1024) { toast(f.name + " lebih dari 25 MB"); continue; }
+    const item = {name: f.name, kind: f.type.startsWith("image/") ? "image" : "document", tokens: 0, busy: true};
+    S.files.push(item); renderPills();
+    try {
+      if (S.mode === "byok") await BYOK.readFile(f, item);
+      else {
+        const r = await fetch("/api/upload?name=" + encodeURIComponent(f.name), {method: "POST", headers: {"Authorization": "Bearer " + S.token, "Content-Type": f.type || "application/octet-stream"}, body: f});
+        const j = await r.json(); if (!r.ok) throw new Error(j.message); Object.assign(item, j);
+      }
+      item.busy = false;
+    } catch(e) { S.files = S.files.filter(x => x !== item); toast(f.name + ": " + (e.message || "gagal dibaca")); }
+    renderPills();
+  }
+};
+
+// ---------------- Riwayat ----------------
+function openDrawer(){ $("drawer").classList.add("open"); $("scrim").classList.remove("hidden"); loadConvs(); }
+function closeDrawer(){ $("drawer").classList.remove("open"); $("scrim").classList.add("hidden"); }
+$("menuBtn").onclick = openDrawer; $("scrim").onclick = closeDrawer;
+let searchTimer = null;
+$("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadConvs, 300); };
+function dayGroup(t){
+  const d = new Date(); d.setHours(0,0,0,0); const today = d.getTime(), day = 86400000;
+  if (t >= today) return "HARI INI"; if (t >= today - day) return "KEMARIN";
+  if (t >= today - 7 * day) return "7 HARI TERAKHIR"; if (t >= today - 30 * day) return "30 HARI TERAKHIR"; return "LEBIH LAMA";
+}
+async function loadConvs(){
+  try {
+    const j = await api("/api/conversations?q=" + encodeURIComponent($("search").value.trim()));
+    S.convs = j.conversations;
+    if (S.priv) { try { S.privConvs = (await api("/api/private/conversations")).conversations; } catch(e) { S.privConvs = []; } }
+    renderList();
+  } catch(e) { if (S.token) toast(e.message); }
+}
+function renderList(){
+  let html = "";
+  if (S.priv) {
+    html += '<div class="group">CHAT PRIVAT</div><button class="item" data-newpriv>+ Chat privat baru</button>';
+    html += S.privConvs.map(c => '<button class="item' + (S.cur && S.cur.id === c.id ? " cur" : "") + '" data-id="' + esc(c.id) + '">🔒 <span>' + esc(c.title) + "</span></button>").join("");
+  }
+  let last = "";
+  S.convs.forEach(c => {
+    const g = c.pinned ? "DISEMATKAN" : dayGroup(c.updatedAt);
+    if (g !== last) { html += '<div class="group">' + g + "</div>"; last = g; }
+    html += '<button class="item' + (S.cur && S.cur.id === c.id ? " cur" : "") + '" data-id="' + esc(c.id) + '"><span>' + esc(c.title) + "</span></button>";
+  });
+  if (!S.convs.length) html += '<p class="sub" style="padding:12px">Belum ada percakapan.</p>';
+  $("list").innerHTML = html;
+}
+$("list").onclick = (ev) => {
+  if (ev.target.closest("[data-newpriv]")) { newChat(true); closeDrawer(); return; }
+  const b = ev.target.closest("[data-id]"); if (!b) return;
+  openConv(b.getAttribute("data-id")); closeDrawer();
+};
+$("newBtn").onclick = () => { newChat(false); closeDrawer(); };
+function newChat(priv){
+  stopPoll(); S.view = "chat"; S.cur = null; S.newPrivate = !!priv; S.messages = []; S.files = []; S.toolsOff = [];
+  renderHeader(); renderPills(); renderMessages(); showConfirm(null); loadAppTools();
+}
+
+// ---------------- Percakapan ----------------
+function stopPoll(){ if (S.pollTimer) { clearTimeout(S.pollTimer); S.pollTimer = null; } }
+async function openConv(id, keepScroll){
+  stopPoll();
+  try {
+    const j = await api("/api/conversations/" + encodeURIComponent(id));
+    if (keepScroll && (!S.cur || S.cur.id !== id)) return; // pengguna sudah pindah chat
+    S.view = "chat"; S.cur = j.conversation; S.newPrivate = false; S.messages = j.messages;
+    if (!keepScroll) S.modelId = j.conversation.modelId || S.modelId;
+    if (!keepScroll) S.agent = j.conversation.mode === "agent";
+    showConfirm(j.confirm || null);
+    renderHeader(); renderMessages(!keepScroll);
+    if (!keepScroll) loadAppTools();
+    if (j.busy && !S.busy) S.pollTimer = setTimeout(() => openConv(id, true), 1500); // jawaban sedang ditulis (mis. dari HP Android)
+  } catch(e) {
+    if (e.code === "private_locked") toast("Chat privat hanya bisa dibuka di HP.");
+    else toast(e.message);
+  }
+}
+const MEDIA = new Map();
+/** Berkas butuh token, jadi diambil lewat fetch lalu ditampilkan sebagai blob. */
+function mediaHtml(list){
+  return (list || []).map(x => {
+    const u = MEDIA.get(x.ref);
+    if (!u) return '<div class="writing" data-media="' + esc(x.ref) + '"><div class="spin"></div>Memuat ' + esc(x.title || "berkas") + '…</div>';
+    if (u === "err") return '<div class="sub">[' + esc(x.title || "berkas") + ' tidak bisa dimuat]</div>';
+    if (x.kind === "audio") return '<audio controls src="' + u + '" style="width:100%;margin:6px 0"></audio>';
+    if (x.kind === "video") return '<video controls playsinline src="' + u + '" style="max-width:100%;border-radius:12px;margin:6px 0"></video>';
+    return '<img class="mimg" src="' + u + '" alt="' + esc(x.title || "gambar") + '">';
+  }).join("");
+}
+function hydrateMedia(root){
+  root.querySelectorAll("[data-media]").forEach(async el => {
+    const ref = el.getAttribute("data-media"); if (MEDIA.has(ref) || el._busy) return; el._busy = true; MEDIA.set(ref, null);
+    try { const r = await fetch("/api/media/" + encodeURIComponent(ref), {headers: {"Authorization": "Bearer " + S.token}}); if (!r.ok) throw 0; MEDIA.set(ref, URL.createObjectURL(await r.blob())); }
+    catch(e) { MEDIA.set(ref, "err"); }
+    if (S.view === "chat") renderMessages(false);
+  });
+}
+const ICON = {
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+  redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 3v5h5M4 13a8 8 0 0 0 14.6 4.5L20 16M20 21v-5h-5"/></svg>'
+};
+function msgHtml(m, i){
+  if (m.role === "user") {
+    let h = "";
+    if (m.attachments && m.attachments.length) h += '<div class="files">' + m.attachments.map(a => a.ref ? '<div style="max-width:220px">' + mediaHtml([{ref: a.ref, kind: "image", title: a.name}]) + "</div>" : '<div class="filecard">📄 ' + esc(a.name) + ' · ≈' + fmtTok(a.tokens) + " tok</div>").join("") + "</div>";
+    if (m.content) h += '<div class="user">' + esc(m.content) + "</div>";
+    return h;
+  }
+  if (m.isSelected === false) return ""; // alternatif "Bandingkan" yang tidak dipakai
+  const streaming = m.status === "STREAMING";
+  let h = '<div class="ai" data-i="' + i + '">';
+  if (m.reasoning) h += '<details class="think"' + (streaming && !m.content ? " open" : "") + '><summary>' + (streaming && !m.content ? "Berpikir…" : "Proses berpikir") + "</summary><div>" + esc(m.reasoning) + "</div></details>";
+  if (m.toolTrace && m.toolTrace.length) h += stepsHtml(m.toolTrace, streaming);
+  if (m.content) h += md(m.content) + (streaming ? '<span class="cursor"></span>' : "");
+  else if (streaming && !m.reasoning && !(m.toolTrace && m.toolTrace.length)) h += '<div class="writing"><div class="spin"></div>Menulis…</div>';
+  h += mediaHtml(m.media);
+  if (!streaming) {
+    if (m.status === "ERROR") h += '<div class="err">' + esc(m.error || "Gagal") + "</div>";
+    if (m.status === "STOPPED") h += '<div class="sub">Dihentikan</div>';
+    if (m.sources && m.sources.length) h += '<div class="sources"><b class="sub">Sumber</b>' + m.sources.slice(0, 10).map((s, k) => (s.url || "").startsWith("doc:") ? '<details><summary>' + esc(s.url.slice(4)) + ". " + esc(s.title) + '</summary><div class="sub" style="white-space:pre-wrap">' + esc(s.excerpt || "") + "</div></details>" : '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + (k + 1) + ". " + esc(s.title || s.url) + "</a>").join("") + "</div>";
+    h += '<div class="meta"><button data-copymsg="' + i + '" aria-label="Salin">' + ICON.copy + "</button>";
+    if (i === S.messages.length - 1 && !S.busy) h += '<button data-redo aria-label="Kirim ulang pertanyaan">' + ICON.redo + "</button>";
+    h += '<span class="grow"></span>';
+    if (m.tokens) h += esc((m.modelId || "") + " · " + fmtTok(m.tokens) + " tok · " + (m.costEstimated ? "~" : "≈") + fmtRp(m.cost));
+    h += "</div>";
+  }
+  return h + "</div>";
+}
+function renderMessages(scroll){
+  if (S.view !== "chat") return;
+  const box = $("msgs");
+  if (!S.messages.length) {
+    const p = S.state ? (S.state.provider.name || "") : "";
+    box.innerHTML = '<div class="empty"><h2>' + (S.newPrivate ? "🔒 Chat privat" : "Mau ngobrol soal apa?") + '</h2><div class="sub">' + esc(p) + " · " + esc(S.modelId || "") + "</div></div>";
+  } else box.innerHTML = S.messages.map(msgHtml).join("");
+  hydrateViz(box); hydrateMedia(box);
+  if (scroll !== false) scrollBottom();
+}
+function scrollBottom(){ const m = $("main"); m.scrollTop = m.scrollHeight; }
+function nearBottom(){ const m = $("main"); return m.scrollHeight - m.scrollTop - m.clientHeight < 140; }
+let rafPending = false;
+function renderLast(){
+  if (rafPending) return; rafPending = true;
+  requestAnimationFrame(() => {
+    rafPending = false;
+    const near = nearBottom(); const i = S.messages.length - 1; const el = document.querySelector('.ai[data-i="' + i + '"]');
+    if (el) { el.outerHTML = msgHtml(S.messages[i], i); hydrateViz($("msgs")); } else renderMessages(false);
+    if (near) scrollBottom();
+  });
+}
+$("msgs").onclick = (ev) => {
+  const tap = ev.target.closest("[data-img]");
+  if (tap) { const d = document.createElement("div"); d.innerHTML = '<img class="mimg" src="' + esc(tap.getAttribute("data-img")) + '" alt="' + esc(tap.getAttribute("data-alt") || "") + '" referrerpolicy="no-referrer">'; tap.replaceWith(d.firstChild); return; }
+  const mi = ev.target.closest("img.mimg");
+  if (mi && mi.src.startsWith("blob:")) { fetch(mi.src).then(x => x.blob()).then(bl => { const fr = new FileReader(); fr.onload = () => openPreview('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=8"><body style="margin:0;background:#000"><img src="' + fr.result + '" style="width:100%;height:auto"><p style="font:13px sans-serif;color:#aaa;padding:8px">Tekan lama gambar untuk menyimpan.</p></body>', true); fr.readAsDataURL(bl); }); return; }
+  if (mi) { openPreview('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=8"><body style="margin:0;background:#000"><img src="' + esc(mi.src) + '" referrerpolicy="no-referrer" style="width:100%;height:auto"><p style="font:13px sans-serif;color:#aaa;padding:8px">Tekan lama gambar untuk menyimpan ke Foto.</p></body>', true); return; }
+  const pvb = ev.target.closest("[data-preview]");
+  if (pvb) { const ai = pvb.closest(".ai"); const msg = ai && S.messages[Number(ai.getAttribute("data-i"))]; if (msg) openPreview(previewDoc(msg.content || "")); return; }
+  const vb = ev.target.closest("[data-vizact]");
+  if (vb) { vizAction(vb); return; }
+  const c = ev.target.closest("[data-copy]");
+  if (c) { copyText(c.closest(".pre").querySelector("code").textContent); return; }
+  const cm = ev.target.closest("[data-copymsg]");
+  if (cm) { copyText(S.messages[Number(cm.getAttribute("data-copymsg"))].content || ""); return; }
+  if (ev.target.closest("[data-redo]")) {
+    const lastUser = [...S.messages].reverse().find(m => m.role === "user");
+    if (lastUser) { $("input").value = lastUser.content; autoGrow(); updateSend(); $("input").focus(); toast("Pertanyaan disalin ke kolom ketik; kirim untuk jawaban baru."); }
+  }
+};
+
+// ---------------- Kirim ----------------
+function updateSend(){
+  const b = $("sendBtn");
+  if (S.busy) { b.disabled = false; b.classList.add("stop"); b.innerHTML = "<span></span>"; b.setAttribute("aria-label", "Hentikan"); return; }
+  b.classList.remove("stop");
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  b.setAttribute("aria-label", "Kirim");
+  b.disabled = !($("input").value.trim() || S.files.length) || S.files.some(f => f.busy);
+}
+function setStatus(t){ const s = $("status"); s.textContent = t || ""; s.classList.toggle("hidden", !t); }
+function autoGrow(){ const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }
+$("input").oninput = () => { autoGrow(); updateSend(); };
+$("sendBtn").onclick = () => S.busy ? stopAnswer() : send(false);
+
+async function stopAnswer(){
+  if (S.cur) api("/api/stop", {method: "POST", body: {conversationId: S.cur.id}}).catch(() => {});
+}
+
+async function send(force){
+  const text = $("input").value.trim();
+  if ((!text && !S.files.length) || S.busy || S.files.some(f => f.busy)) return;
+  stopPoll();
+  const body = {conversationId: S.cur ? S.cur.id : null, text, modelId: S.modelId, fileIds: S.files.map(f => f.id), agent: S.agent, force: !!force, toolsOff: S.cur ? [] : S.toolsOff};
+  S.busy = true; updateSend();
+  let res;
+  if (S.mode === "byok") { await BYOK.send(text, S.files); return; }
+  try { res = await fetch("/api/chat", {method: "POST", headers: headers(), body: JSON.stringify(body)}); }
+  catch(e) { S.busy = false; updateSend(); toast("Tidak tersambung ke HP Android. Cek Wi-Fi/Tailscale."); return; }
+  if (!res.ok) {
+    const j = await res.json().catch(() => ({}));
+    S.busy = false; updateSend();
+    if (res.status === 401) { showPair(); return; }
+    if (j.error === "limit") { if (confirm(j.message + " Tetap kirim?")) send(true); return; }
+    if (j.error === "private_locked") S.priv = null;
+    toast(j.message || ("Error " + res.status)); return;
+  }
+  $("input").value = ""; S.files = []; autoGrow(); renderPills();
+  let assistant = null;
+  const handle = (ev) => {
+    if (ev.type === "conv") {
+      if (!S.cur) { S.cur = ev.conversation; S.newPrivate = false; S.toolsOff = []; renderHeader(); }
+      S.messages.push(ev.userMessage); renderMessages();
+    } else if (ev.type === "start") {
+      assistant = {id: ev.messageId, role: "assistant", content: "", reasoning: "", modelId: ev.modelId, status: "STREAMING", sources: []};
+      S.messages.push(assistant); renderMessages();
+    } else if (ev.type === "delta" && assistant) { assistant.content = (ev.replace ? "" : assistant.content) + ev.text; renderLast(); }
+    else if (ev.type === "reasoning" && assistant) { assistant.reasoning = (ev.replace ? "" : assistant.reasoning) + ev.text; renderLast(); }
+    else if (ev.type === "steps" && assistant) { assistant.toolTrace = ev.steps; renderLast(); }
+    else if (ev.type === "status") { setStatus(ev.text); }
+    else if (ev.type === "confirm") { showConfirm(ev); }
+    else if (ev.type === "confirm_done") { showConfirm(null); }
+    else if (ev.type === "done") {
+      const i = S.messages.indexOf(assistant);
+      if (i >= 0) S.messages[i] = ev.message; else S.messages.push(ev.message);
+      setStatus(null); showConfirm(null);
+    } else if (ev.type === "error") { setStatus(null); toast(ev.message); }
+  };
+  try {
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const r = await reader.read(); if (r.done) break;
+      buf += dec.decode(r.value, {stream: true});
+      let k;
+      while ((k = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, k); buf = buf.slice(k + 1);
+        if (line.trim()) { try { handle(JSON.parse(line)); } catch(e) {} }
+      }
+    }
+  } catch(e) { toast("Koneksi terputus. Jawaban tetap ditulis di HP dan akan muncul lagi di sini."); }
+  S.busy = false; updateSend(); setStatus(null);
+  renderMessages(false);
+  const cid = S.cur && S.cur.id;
+  if (cid) setTimeout(() => { if (S.cur && S.cur.id === cid && S.view === "chat") openConv(cid, true); }, 400); // ambil judul otomatis & status akhir
+}
+
+// ---------------- Menu lainnya ----------------
+$("moreBtn").onclick = () => {
+  let html = '<h3>Menu</h3>';
+  html += '<button class="mrow" data-a="usage"><b>Pemakaian</b></button>';
+  if (S.cur) html += (S.mode === "byok" || S.state.full ? '<button class="mrow" data-a="delete" style="color:var(--danger)"><b>Hapus percakapan ini</b></button>' : "");
+  html += '<button class="mrow" data-a="unpair"><b>' + (S.mode === "byok" ? "Ganti mode / kunci" : "Putuskan perangkat ini") + '</b></button>';
+  if (!window.isSecureContext) html += '<p class="sub">Halaman ini dibuka lewat http://. Semua fitur di atas tetap jalan, tetapi browser hanya mengizinkan mode offline, penguncian API key, dan notifikasi lewat https://. Salah satu caranya adalah Tailscale Serve.</p>';
+  openSheet(html);
+  $("sheet").onclick = async (ev) => {
+    const b = ev.target.closest("[data-a]"); if (!b) return;
+    const a = b.getAttribute("data-a"); closeSheet();
+    if (a === "usage") showUsage();
+    if (a === "delete" && S.cur && confirm("Hapus percakapan ini? Catatan pemakaian tetap tersimpan.")) {
+      try { await api("/api/conversations/" + encodeURIComponent(S.cur.id), {method: "DELETE"}); newChat(false); loadConvs(); } catch(e) { toast(e.message); }
+    }
+    if (a === "unpair" && S.mode === "byok") { BYOK.lock(); showPair(); return; }
+    if (a === "unpair") { S.token = null; store.set("kt_comp_token", null); showPair(); }
+  };
+};
+
+// ---------------- Pemakaian ----------------
+$("usageBtn").onclick = () => { closeDrawer(); showUsage(); };
+async function showUsage(){
+  stopPoll(); S.view = "usage"; renderHeader();
+  const box = $("msgs");
+  box.innerHTML = '<div class="writing"><div class="spin"></div>Memuat…</div>';
+  try {
+    const u = await api("/api/usage?period=" + S.period);
+    const labels = ["Hari ini", "7 hari", "Bulan ini", "Semua"];
+    const maxM = Math.max(1, ...u.byModel.map(r => r.cost || 0));
+    const maxC = Math.max(1, ...u.byConversation.map(r => r.cost || 0));
+    let h = '<div class="seg">' + labels.map((l, i) => '<button data-p="' + i + '" class="' + (i === S.period ? "on" : "") + '">' + l + "</button>").join("") + "</div>";
+    h += '<div class="card"><div class="sub">Perkiraan biaya</div><div class="big">≈' + fmtRp(u.total) + '</div><div class="sub">' + u.requests + " request · " + fmtTok(u.input) + " masuk · " + fmtTok(u.output) + " keluar</div>";
+    if (S.period === 2 && u.monthlyLimit > 0) { const r = Math.min(1, u.total / u.monthlyLimit); h += '<div class="vbar"><div style="width:' + (r * 100).toFixed(1) + '%"></div></div><div class="sub">' + Math.round(r * 100) + "% dari batas " + fmtRp(u.monthlyLimit) + "</div>"; }
+    h += "</div><h3>Per model</h3>";
+    h += u.byModel.map(r => '<div class="urow"><div class="top"><span style="font-family:ui-monospace,Menlo,monospace;font-size:13px">' + esc(r.key) + "</span><b>" + (r.estimated ? "~" : "≈") + fmtRp(r.cost) + '</b></div><div class="vbar"><div style="width:' + ((r.cost || 0) / maxM * 100).toFixed(1) + '%"></div></div><div class="sub">' + r.requests + " request · " + fmtTok(r.input) + " masuk · " + fmtTok(r.output) + " keluar</div></div>").join("") || '<p class="sub">Belum ada.</p>';
+    h += '<h3 style="margin-top:18px">Per percakapan</h3>';
+    h += u.byConversation.map(r => '<div class="urow"' + (!r.private && r.key ? ' data-open="' + esc(r.key) + '" style="cursor:pointer"' : "") + '><div class="top"><span>' + esc(r.label || "Percakapan") + "</span><b>" + (r.estimated ? "~" : "≈") + fmtRp(r.cost) + '</b></div><div class="vbar"><div style="width:' + ((r.cost || 0) / maxC * 100).toFixed(1) + '%"></div></div><div class="sub">' + r.requests + " request · " + fmtTok(r.input + r.output) + " token</div></div>").join("") || '<p class="sub">Belum ada.</p>';
+    h += '<p class="sub" style="margin:16px 0">Semua angka perkiraan. Angka resmi ada di penyedia.</p><button class="btn ghost" data-back>← Kembali ke chat</button>';
+    box.innerHTML = h;
+  } catch(e) { box.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
+}
+$("msgs").addEventListener("click", (ev) => {
+  if (S.view !== "usage") return;
+  const p = ev.target.closest("[data-p]"); if (p) { S.period = Number(p.getAttribute("data-p")); showUsage(); return; }
+  const o = ev.target.closest("[data-open]"); if (o) { openConv(o.getAttribute("data-open")); return; }
+  if (ev.target.closest("[data-back]")) { S.view = "chat"; renderHeader(); renderMessages(); }
+});
+
+// ---------------- Alur kerja ----------------
+S.wf = {list: [], runId: null, timer: null, cur: null};
+$("wfBtn").onclick = () => { closeDrawer(); showWorkflows(); };
+const WF_ICON = {done: "✅", failed: "❌", cancelled: "⏹", waiting: "✋", running: "⏳", skipped: "⤼", pending: "○"};
+const WF_STATUS = {done: "selesai", failed: "gagal", cancelled: "dibatalkan", waiting: "menunggu kamu", running: "berjalan", skipped: "dilewati", pending: "menunggu"};
+function wfStop(){ if (S.wf.timer) { clearTimeout(S.wf.timer); S.wf.timer = null; } }
+async function showWorkflows(){
+  stopPoll(); wfStop(); S.view = "wf"; S.wf.runId = null; renderHeader();
+  const box = $("msgs");
+  box.innerHTML = '<div class="writing"><div class="spin"></div>Memuat…</div>';
+  try {
+    const j = await api("/api/workflows");
+    S.wf.list = j.workflows || [];
+    let h = '<p class="sub">Alur dibuat & diedit di HP Android. Di sini kamu bisa menjalankan dan memantaunya.</p>';
+    h += S.wf.list.map(w => '<div class="card" data-wf="' + esc(w.id) + '" style="cursor:pointer"><b>' + esc(w.name) + '</b><div class="sub">' + w.steps + " langkah" +
+      (w.description ? " · " + esc(w.description) : "") + (w.schedule ? " · ⏰ " + esc(w.schedule) : "") + "</div></div>").join("") || '<p class="sub">Belum ada alur.</p>';
+    if ((j.runs || []).length) h += '<h3 style="margin-top:16px">Riwayat</h3>' + j.runs.map(r => '<div class="urow" data-run="' + esc(r.id) + '" style="cursor:pointer"><div class="top"><span>' +
+      (WF_ICON[r.status] || "") + " " + esc(r.name) + "</span><b>" + fmtRp(r.cost || 0) + '</b></div><div class="sub">' + new Date(r.startedAt).toLocaleString("id-ID") + " · " + (WF_STATUS[r.status] || r.status) + "</div></div>").join("");
+    h += '<p style="margin-top:16px"><button class="btn ghost" data-back>← Kembali ke chat</button></p>';
+    box.innerHTML = h;
+  } catch(e) { box.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
+}
+function wfForm(w){
+  S.wf.cur = w;
+  let h = "<h3>" + esc(w.name) + "</h3>" + (w.description ? '<p class="sub">' + esc(w.description) + "</p>" : "");
+  w.inputs.forEach(i => {
+    const lab = '<div class="sub" style="margin-top:8px">' + esc(i.label || i.name) + (i.required ? " *" : "") + "</div>";
+    if (i.type === "choice" && i.options.length) h += lab + '<select data-in="' + esc(i.name) + '" class="search" style="margin:4px 0">' + i.options.map(o => "<option" + (o === i.default ? " selected" : "") + ">" + esc(o) + "</option>").join("") + "</select>";
+    else if (i.type === "longtext") h += lab + '<textarea data-in="' + esc(i.name) + '" class="search" rows="5" style="margin:4px 0;width:100%">' + esc(i.default) + "</textarea>";
+    else h += lab + '<input data-in="' + esc(i.name) + '" class="search" style="margin:4px 0" value="' + esc(i.default) + '"' + (i.type === "number" ? ' inputmode="decimal"' : "") + ">";
+  });
+  h += '<p style="margin-top:12px"><button class="btn" data-wfgo>▶ Jalankan</button> <button class="btn ghost" data-wflist>Kembali</button></p>';
+  $("msgs").innerHTML = h;
+}
+async function wfRun(){
+  const inputs = {};
+  document.querySelectorAll("[data-in]").forEach(el => inputs[el.getAttribute("data-in")] = el.value);
+  try {
+    const j = await api("/api/workflows/" + encodeURIComponent(S.wf.cur.id) + "/run", {method: "POST", body: {inputs}});
+    S.wf.runId = j.runId; wfPoll();
+  } catch(e) { toast(e.message); }
+}
+async function wfPoll(){
+  wfStop();
+  if (S.view !== "wf" || !S.wf.runId) return;
+  try {
+    const r = await api("/api/runs/" + encodeURIComponent(S.wf.runId));
+    renderRun(r);
+    if (["done", "failed", "cancelled"].indexOf(r.status) < 0) S.wf.timer = setTimeout(wfPoll, 1200);
+  } catch(e) { toast(e.message); }
+}
+function renderRun(r){
+  const fin = ["done", "failed", "cancelled"].indexOf(r.status) >= 0;
+  const keepAsk = document.querySelector("[data-asktext]");
+  const askVal = keepAsk ? keepAsk.value : null;
+  const openIds = new Set(Array.from(document.querySelectorAll("details[data-node][open]")).map(d => d.getAttribute("data-node")));
+  let h = "<h3>" + (WF_ICON[r.status] || "") + " " + esc(r.workflowName) + '</h3><div class="sub">' + (WF_STATUS[r.status] || r.status) + " · " + fmtRp(r.cost || 0) + (r.trigger === "schedule" ? " · terjadwal" : "") + "</div>";
+  if (r.error) h += '<p class="err">' + esc(r.error) + "</p>";
+  (r.confirms || []).forEach(cf => {
+    h += '<div class="card" style="border:1px solid var(--accent)"><b>Izinkan alat ' + esc(cf.title) + '?</b><div class="in" style="font:12px ui-monospace,Menlo,monospace;white-space:pre-wrap;margin:6px 0">' + esc(cf.input) + "</div>" +
+      '<button class="btn ghost" data-cf="' + esc(cf.id) + '" data-d="deny">Tolak</button> <button class="btn" data-cf="' + esc(cf.id) + '" data-d="once">Izinkan</button></div>';
+  });
+  if (r.ask) h += '<div class="card" style="border:1px solid var(--accent)"><b>Langkah "' + esc((r.titles || {})[r.ask.nodeId] || r.ask.nodeId) + '" menunggu kamu</b>' +
+    '<textarea data-asktext class="search" rows="6" style="width:100%;margin:6px 0">' + esc(askVal !== null ? askVal : r.ask.message) + "</textarea>" +
+    '<button class="btn ghost" data-ask="cancel">Batalkan alur</button> <button class="btn" data-ask="continue">Lanjut</button></div>';
+  h += '<h3 style="margin-top:12px">Langkah</h3>';
+  (r.order || []).forEach(id => {
+    const n = (r.nodes || {})[id] || {};
+    h += '<details class="think" data-node="' + esc(id) + '"' + (openIds.has(id) ? " open" : "") + '><summary>' + (WF_ICON[n.status] || "○") + " " + esc((r.titles || {})[id] || id) + ' <span class="sub">· ' + (WF_STATUS[n.status] || n.status || "") +
+      (n.progress ? " · " + esc(n.progress) : "") + (n.ms ? " · " + n.ms + " ms" : "") + "</span></summary>" +
+      (n.error ? '<p class="err">' + esc(n.error) + "</p>" : "") + (n.output ? '<div style="white-space:pre-wrap;font:12px ui-monospace,Menlo,monospace">' + esc(String(n.output).slice(0, 4000)) + "</div>" : "") +
+      (n.items || []).map(x => '<div style="padding:4px 0 4px 10px">' + (WF_ICON[x.status] || "○") + " " + esc(String(x.item || "").slice(0, 80)) + (x.note ? ' <span class="sub">· ' + esc(x.note) + "</span>" : "") + (x.error ? '<div class="err">' + esc(x.error) + "</div>" : "") + "</div>").join("") +
+      ((n.images || []).filter(u => /^https?:/.test(u)).slice(0, 4).map(u => imgHtml(u, "")).join("")) + "</details>";
+  });
+  if (fin && r.result) h += '<h3 style="margin-top:12px">Hasil</h3><div class="ai">' + md(r.result) + "</div>";
+  h += '<p style="margin-top:14px">' + (fin ? '<button class="btn" data-tochat>' + (r.conversationId ? "Buka di chat" : "Kirim ke chat") + '</button> ' : '<button class="btn ghost" data-wfcancel>Batalkan</button> ') +
+    '<button class="btn ghost" data-wflist>Daftar alur</button></p>';
+  $("msgs").innerHTML = h;
+  hydrateViz($("msgs"));
+}
+$("msgs").addEventListener("click", async (ev) => {
+  if (S.view !== "wf") return;
+  const t = ev.target;
+  if (t.closest("[data-back]")) { wfStop(); S.view = "chat"; renderHeader(); renderMessages(); return; }
+  if (t.closest("[data-wflist]")) { showWorkflows(); return; }
+  const w = t.closest("[data-wf]"); if (w) { const x = S.wf.list.find(z => z.id === w.getAttribute("data-wf")); if (x) wfForm(x); return; }
+  const r = t.closest("[data-run]"); if (r) { S.wf.runId = r.getAttribute("data-run"); wfPoll(); return; }
+  if (t.closest("[data-wfgo]")) { wfRun(); return; }
+  if (t.closest("[data-wfcancel]")) { try { await api("/api/runs/" + S.wf.runId + "/cancel", {method: "POST", body: {}}); } catch(e) {} wfPoll(); return; }
+  const a = t.closest("[data-ask]");
+  if (a) { const txt = document.querySelector("[data-asktext]"); try { await api("/api/runs/" + S.wf.runId + "/answer", {method: "POST", body: {action: a.getAttribute("data-ask"), text: txt ? txt.value : null}}); } catch(e) { toast(e.message); } wfPoll(); return; }
+  const cf = t.closest("[data-cf]");
+  if (cf) { try { await api("/api/confirm", {method: "POST", body: {id: cf.getAttribute("data-cf"), decision: cf.getAttribute("data-d")}}); } catch(e) { toast(e.message); } wfPoll(); return; }
+  if (t.closest("[data-tochat]")) {
+    try { const j = await api("/api/runs/" + S.wf.runId + "/tochat", {method: "POST", body: {}}); wfStop(); await loadConvs(); openConv(j.conversationId); } catch(e) { toast(e.message); }
+  }
+});
+
+// ---------------- Mode mandiri: browser langsung ke penyedia ----------------
+const BYOK = {
+  cfg: null, ctl: null, models: null, KEY: "kt_byok_chats",
+  chats(){ try { return JSON.parse(store.get(this.KEY) || "[]"); } catch(e) { return []; } },
+  save(list){
+    list.sort((a, b) => b.updatedAt - a.updatedAt);
+    // Penyimpanan browser terbatas: buang chat terlama bila penuh.
+    for (let n = Math.min(list.length, 100); n > 0; n--) { try { localStorage.setItem(this.KEY, JSON.stringify(list.slice(0, n))); return; } catch(e) {} }
+    try { localStorage.removeItem(this.KEY); } catch(e) {}
+  },
+  put(c){ this.save(this.chats().filter(x => x.id !== c.id).concat([c])); },
+  async key(pin, salt){
+    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({name: "PBKDF2", salt, iterations: 600000, hash: "SHA-256"}, km, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]);
+  },
+  async setup(url, key, pin){
+    url = url.trim().replace(/\/+$/, ""); key = key.trim(); pin = (pin || "").trim();
+    if (!/^https?:\/\//.test(url)) throw new Error("Alamat API harus diawali https://");
+    if (!key) throw new Error("Isi API key dulu.");
+    if (pin && pin.length < 6) throw new Error("PIN minimal 6 angka.");
+    const cfg = {url, key};
+    if (pin && window.crypto && crypto.subtle) {
+      const s = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+      const c = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await this.key(pin, s), new TextEncoder().encode(JSON.stringify(cfg))));
+      store.set("kt_byok_enc", "2:" + btoa(String.fromCharCode(...s, ...iv, ...c)));
+    } else store.set("kt_byok_enc", null);
+    try { sessionStorage.setItem("kt_byok_sess", JSON.stringify(cfg)); } catch(e) {}
+    this.cfg = cfg; this.models = null;
+  },
+  async unlock(pin){
+    const raw = Uint8Array.from(atob((store.get("kt_byok_enc") || "").replace(/^2:/, "")), c => c.charCodeAt(0));
+    const d = await crypto.subtle.decrypt({name: "AES-GCM", iv: raw.slice(16, 28)}, await this.key(pin, raw.slice(0, 16)), raw.slice(28));
+    this.cfg = JSON.parse(new TextDecoder().decode(d)); this.models = null;
+    try { sessionStorage.setItem("kt_byok_sess", JSON.stringify(this.cfg)); } catch(e) {}
+  },
+  lock(){ this.cfg = null; try { sessionStorage.removeItem("kt_byok_sess"); } catch(e) {} },
+  netErr(e){ return e instanceof TypeError ? new Error("Tidak bisa menghubungi penyedia. Cek internet; sebagian penyedia juga tidak mengizinkan akses langsung dari browser (CORS). Bila begitu, pakai mode Sambung ke HP.") : e; },
+  async loadModels(){
+    if (this.models) return this.models;
+    let r; try { r = await fetch(this.cfg.url + "/models", {headers: {"Authorization": "Bearer " + this.cfg.key}}); } catch(e) { throw this.netErr(e); }
+    if (!r.ok) throw new Error(r.status === 401 ? "API key ditolak penyedia." : "Daftar model gagal dimuat (" + r.status + ")");
+    const j = await r.json(), arr = Array.isArray(j) ? j : (j.data || j.models || []);
+    this.models = arr.map(m => typeof m === "string" ? {id: m} : m).filter(m => m.id).map(m => ({id: m.id, name: m.name || m.id, input: null, output: null, vision: true, context: m.context_length || null}));
+    return this.models;
+  },
+  async api(path, opts){
+    const u = new URL(path, "http://x"), p = u.pathname, id = decodeURIComponent(p.replace("/api/conversations/", ""));
+    const pub = c => ({id: c.id, title: c.title, updatedAt: c.updatedAt, pinned: false, modelId: c.modelId});
+    if (p === "/api/state") {
+      let models = [], fail = null; try { models = await this.loadModels(); } catch(e) { fail = e; }
+      if (fail) toast(fail.message);
+      return {provider: {name: this.cfg.url.replace(/^https?:\/\//, "").split("/")[0]}, hasKey: true, defaultModel: store.get("kt_byok_model") || (models[0] && models[0].id), full: true, models};
+    }
+    if (p === "/api/conversations") { const q = (u.searchParams.get("q") || "").toLowerCase(); return {conversations: this.chats().filter(c => !q || c.title.toLowerCase().includes(q) || c.messages.some(m => (m.content || "").toLowerCase().includes(q))).map(pub)}; }
+    if (p.startsWith("/api/conversations/")) {
+      if (opts.method === "DELETE") { this.save(this.chats().filter(c => c.id !== id)); return {}; }
+      const c = this.chats().find(x => x.id === id); if (!c) throw new Error("Percakapan tidak ditemukan");
+      return {conversation: pub(c), busy: false, messages: c.messages};
+    }
+    if (p === "/api/model") store.set("kt_byok_model", opts.body.modelId);
+    if (p === "/api/stop" && this.ctl) this.ctl.abort();
+    if (p === "/api/apptools") return {tools: []};
+    if (p === "/api/usage") {
+      const by = {}; const conv = this.chats().map(c => { let i = 0, o = 0, n = 0; c.messages.forEach(m => { if (m.usage) { i += m.usage.i; o += m.usage.o; n++; const b = by[m.modelId] = by[m.modelId] || {key: m.modelId, requests: 0, input: 0, output: 0, cost: null}; b.requests++; b.input += m.usage.i; b.output += m.usage.o; } }); return {key: c.id, label: c.title, requests: n, input: i, output: o, cost: null}; });
+      const l = Object.values(by), sum = k => l.reduce((a, b) => a + b[k], 0);
+      return {total: null, requests: sum("requests"), input: sum("input"), output: sum("output"), byModel: l, byConversation: conv, monthlyLimit: 0};
+    }
+    return {};
+  },
+  async readFile(f, item){
+    item.id = String(Math.random());
+    if (f.type.startsWith("image/")) {
+      const bmp = await createImageBitmap(f), k = Math.min(1, 1568 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height);
+      item.dataUrl = cv.toDataURL("image/jpeg", 0.85); return;
+    }
+    if (f.size > 1024 * 1024) throw new Error("lebih dari 1 MB. Untuk file besar pakai mode Sambung ke HP.");
+    const t = await f.text(); if (t.slice(0, 4000).indexOf("\u0000") >= 0) throw new Error("bukan file teks. Untuk PDF/Word/Excel pakai mode Sambung ke HP.");
+    item.text = t.slice(0, 200000); item.tokens = Math.ceil(item.text.length / 3.5);
+  },
+  async send(text, files){
+    const now = Date.now(), nid = () => now.toString(36) + Math.random().toString(36).slice(2, 7);
+    const c = (S.cur && this.chats().find(x => x.id === S.cur.id)) || {id: nid(), title: (text.split("\n")[0] || (files[0] && files[0].name) || "Percakapan baru").slice(0, 48), messages: []};
+    c.modelId = S.modelId; c.updatedAt = now;
+    const user = {id: nid(), role: "user", content: text, createdAt: now, attachments: files.map(f => ({name: f.name, kind: f.kind, tokens: f.tokens})), docs: files.filter(f => f.text).map(f => ({name: f.name, text: f.text}))};
+    const ai = {id: nid(), role: "assistant", content: "", reasoning: "", modelId: S.modelId, status: "STREAMING", createdAt: now};
+    c.messages.push(user); this.put(c);
+    $("input").value = ""; S.files = []; autoGrow(); renderPills();
+    S.cur = {id: c.id, title: c.title, modelId: c.modelId}; S.messages = c.messages.concat([ai]); renderHeader(); renderMessages();
+    const full = m => (m.docs || []).map(d => "[Berkas: " + d.name + "]\n" + d.text + "\n\n").join("") + m.content;
+    const imgs = files.filter(f => f.dataUrl);
+    const msgs = c.messages.filter(m => m.role === "user" || (m.content && m.status !== "ERROR")).slice(-30).map(m => ({role: m.role, content: full(m)}));
+    if (imgs.length) msgs[msgs.length - 1].content = [{type: "text", text: full(user) || "Jelaskan gambar ini."}].concat(imgs.map(f => ({type: "image_url", image_url: {url: f.dataUrl}})));
+    this.ctl = new AbortController(); let usage = null;
+    const call = extra => fetch(this.cfg.url + "/chat/completions", {method: "POST", signal: this.ctl.signal, headers: {"Content-Type": "application/json", "Authorization": "Bearer " + this.cfg.key}, body: JSON.stringify(Object.assign({model: S.modelId, stream: true, messages: msgs}, extra))});
+    try {
+      let r = await call({stream_options: {include_usage: true}});
+      if (r.status === 400) r = await call({});
+      if (!r.ok) { const t = await r.text(); let m = t.slice(0, 300); try { const j = JSON.parse(t); m = (j.error && j.error.message) || j.message || m; } catch(e) {} throw new Error("Error " + r.status + ": " + m); }
+      if ((r.headers.get("content-type") || "").includes("application/json")) { const j = await r.json(); ai.content = (j.choices && j.choices[0] && j.choices[0].message.content) || ""; usage = j.usage; }
+      else {
+        const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+        for (;;) {
+          const x = await rd.read(); buf += x.done ? "\n" : dec.decode(x.value, {stream: true});
+          let k; while ((k = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+            if (!line.startsWith("data:") || line.slice(5).trim() === "[DONE]") continue;
+            let j; try { j = JSON.parse(line.slice(5)); } catch(e) { continue; }
+            if (j.error) throw new Error(j.error.message || "Penyedia mengirim error");
+            if (j.usage) usage = j.usage;
+            const d = j.choices && j.choices[0] && j.choices[0].delta; if (!d) continue;
+            if (d.content) ai.content += d.content;
+            if (d.reasoning_content || d.reasoning) ai.reasoning += d.reasoning_content || d.reasoning;
+            renderLast();
+          }
+          if (x.done) break;
+        }
+      }
+      ai.status = "DONE"; if (!ai.content && !ai.reasoning) { ai.status = "ERROR"; ai.error = "Penyedia mengirim jawaban kosong."; }
+    } catch(e) {
+      if (e.name === "AbortError") ai.status = "STOPPED"; else { ai.status = "ERROR"; ai.error = this.netErr(e).message; }
+    }
+    this.ctl = null;
+    if (usage) { ai.usage = {i: usage.prompt_tokens || 0, o: usage.completion_tokens || 0}; ai.tokens = ai.usage.i + ai.usage.o; }
+    c.messages.push(ai); c.updatedAt = Date.now(); this.put(c);
+    S.busy = false; updateSend();
+    if (S.cur && S.cur.id === c.id) { S.messages = c.messages; if (S.view === "chat") renderMessages(false); }
+  }
+};
+try { BYOK.cfg = JSON.parse(sessionStorage.getItem("kt_byok_sess") || "null"); } catch(e) {}
+
+// ---------------- Catatan ----------------
+$("notesBtn").onclick = () => { closeDrawer(); showNotes(""); };
+async function showNotes(q){
+  stopPoll(); wfStop(); S.view = "notes"; renderHeader();
+  try {
+    const j = await api("/api/notes?q=" + encodeURIComponent(q || "")); S.notes = j.notes;
+    $("msgs").innerHTML = '<div style="display:flex;gap:8px;align-items:center"><input class="search" id="nq" style="margin:0;flex:1;min-width:0" placeholder="Cari catatan" aria-label="Cari catatan" value="' + esc(q || "") + '"><button class="btn" data-note="">+ Baru</button></div>' +
+      (S.notes.map(n => '<div class="card" data-note="' + esc(n.id) + '" style="cursor:pointer;margin:0"><b>' + (n.pinned ? "📌 " : "") + esc(n.title) + '</b><div class="sub">' + esc(n.content.slice(0, 140)) + "</div></div>").join("") || '<p class="sub">Tidak ada catatan.</p>') +
+      '<p><button class="btn ghost" data-back>← Kembali ke chat</button></p>';
+    $("nq").onchange = () => showNotes($("nq").value);
+  } catch(e) { $("msgs").innerHTML = '<p class="err">' + esc(e.message) + "</p>"; }
+}
+function editNote(n){
+  $("msgs").innerHTML = '<label class="sub" for="nt">Judul</label><input class="search" id="nt" style="margin:0" value="' + esc(n.title || "") + '"><label class="sub" for="nc">Isi (Markdown)</label><textarea class="search" id="nc" rows="16" style="margin:0;height:auto;padding:12px;border-radius:14px">' + esc(n.content || "") + "</textarea>" +
+    '<div class="sub" id="ns" role="status">Tersimpan otomatis</div><p><button class="btn ghost" data-notes>← Daftar catatan</button>' + (n.id ? ' <button class="btn ghost" data-delnote="' + esc(n.id) + '">Hapus</button>' : "") + "</p>";
+  let timer = null, chain = Promise.resolve();
+  const save = () => { const body = {id: n.id, title: $("nt").value, content: $("nc").value}; if (!body.title.trim() && !body.content.trim()) return;
+    chain = chain.then(async () => { try { const j = await api("/api/notes", {method: "POST", body: Object.assign(body, {id: n.id || undefined})}); n.id = j.id; if ($("ns")) $("ns").textContent = "Tersimpan"; } catch(e) { if ($("ns")) $("ns").textContent = "Belum tersimpan: " + e.message; } }); };
+  S.flushNote = () => { if (timer) { clearTimeout(timer); timer = null; save(); } return chain; };
+  $("nt").oninput = $("nc").oninput = () => { $("ns").textContent = "Menyimpan…"; clearTimeout(timer); timer = setTimeout(() => { timer = null; save(); }, 800); };
+}
+$("msgs").addEventListener("click", async (ev) => {
+  if (S.view !== "notes") return;
+  const n = ev.target.closest("[data-note]"); if (n) { const id = n.getAttribute("data-note"); editNote((S.notes || []).find(x => x.id === id) || {}); return; }
+  if (ev.target.closest("[data-notes]")) { await S.flushNote(); showNotes(""); return; }
+  const d = ev.target.closest("[data-delnote]"); if (d && confirm("Hapus catatan ini?")) { try { await S.flushNote(); await api("/api/notes/" + encodeURIComponent(d.getAttribute("data-delnote")), {method: "DELETE"}); showNotes(""); } catch(e) { toast(e.message); } return; }
+  if (ev.target.closest("[data-back]")) { S.view = "chat"; renderHeader(); renderMessages(); }
+});
+
+// ---------------- Tema ----------------
+$("themeBtn").onclick = () => {
+  closeDrawer();
+  const list = [["terracotta", "Terakota (ikut mode gelap HP)"], ["sky_blue", "Biru muda"], ["slate_gray", "Abu-abu"], ["obsidian", "Hitam"], ["sage_green", "Hijau sage"], ["lavender", "Ungu"]];
+  openSheet("<h3>Tema</h3>" + list.map(x => '<button class="mrow' + (palette() === x[0] ? " sel" : "") + '" data-pal="' + x[0] + '">' + x[1] + "</button>").join(""));
+  $("sheet").onclick = ev => { const b = ev.target.closest("[data-pal]"); if (!b) return; document.documentElement.setAttribute("data-palette", b.getAttribute("data-pal")); store.set("kt_palette", b.getAttribute("data-pal")); closeSheet(); if (S.view === "chat") renderMessages(false); };
+};
+
+// ---------------- Sheet ----------------
+function openSheet(html){ $("sheet").innerHTML = html; $("sheet").onclick = null; $("modal").classList.remove("hidden"); }
+function closeSheet(){ $("modal").classList.add("hidden"); }
+$("modal").onclick = (ev) => { if (ev.target === $("modal")) closeSheet(); };
+$("modelChip").onclick = () => { if (S.state) openModels(); };
+
+// ---------------- Mulai ----------------
+function setMode(m){ S.mode = m; store.set("kt_mode", m); S.modelId = null; S.cur = null; S.messages = []; S.files = []; S.agent = false; MEDIA.clear(); }
+function pairTab(t){
+  const locked = t === "byok" && !!store.get("kt_byok_enc");
+  $("tabComp").classList.toggle("on", t === "comp"); $("tabByok").classList.toggle("on", t !== "comp");
+  $("paneComp").classList.toggle("hidden", t !== "comp"); $("paneByok").classList.toggle("hidden", t === "comp" || locked); $("paneUnlock").classList.toggle("hidden", !locked);
+  const canLock = !!(window.crypto && crypto.subtle);
+  $("byokPinBox").classList.toggle("hidden", !canLock);
+  $("byokNote").textContent = canLock ? "Tanpa PIN, key hanya diingat sampai tab ini ditutup." : "Key hanya diingat sampai tab ini ditutup. Mengunci key dengan PIN butuh https://.";
+  $("pairMsg").textContent = "";
+}
+$("tabComp").onclick = () => pairTab("comp"); $("tabByok").onclick = () => pairTab("byok");
+$("byokBtn").onclick = async () => {
+  try { await BYOK.setup($("byokUrl").value, $("byokKey").value, $("byokPin").value); $("byokKey").value = $("byokPin").value = ""; setMode("byok"); boot(); }
+  catch(e) { $("pairMsg").textContent = e.message; }
+};
+$("unlockBtn").onclick = async () => { try { await BYOK.unlock($("unlockPin").value); $("unlockPin").value = ""; setMode("byok"); boot(); } catch(e) { $("pairMsg").textContent = "PIN salah."; } };
+$("forgetBtn").onclick = () => { if (confirm("Hapus API key dari browser ini? Riwayat chat tetap ada.")) { store.set("kt_byok_enc", null); pairTab("byok"); } };
+
+async function boot(){
+  if (S.mode === "byok" ? !BYOK.cfg : !S.token) { showPair(); return; }
+  try {
+    await api("/api/me");
+    $("pair").classList.add("hidden"); $("app").classList.remove("hidden");
+    await loadState();
+    newChat(false); updateSend(); loadConvs();
+  } catch(e) {
+    if (S.mode === "byok" || S.token) { $("pair").classList.add("hidden"); $("app").classList.remove("hidden"); $("msgs").innerHTML = '<div class="empty"><h2>HP tidak terhubung</h2><p>' + esc(e.message === "Failed to fetch" || e.message === "Load failed" ? "Pastikan server Companion di HP menyala dan satu Wi-Fi atau Tailscale." : e.message) + '</p><button class="btn" onclick="boot()">Coba lagi</button></div>'; }
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && (S.token || S.mode === "byok") && S.cur && !S.busy && S.view === "chat") openConv(S.cur.id, true);
+});
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
+boot();
 </script>
 </body>
 </html>

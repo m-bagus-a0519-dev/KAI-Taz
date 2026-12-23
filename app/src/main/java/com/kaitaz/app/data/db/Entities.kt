@@ -2,7 +2,9 @@ package com.kaitaz.app.data.db
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
+@Serializable
 @Entity(tableName = "providers")
 data class ProviderEntity(
     @PrimaryKey val id: String,
@@ -15,6 +17,7 @@ data class ProviderEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Serializable
 @Entity(tableName = "models", primaryKeys = ["providerId", "id"])
 data class ModelEntity(
     val providerId: String,
@@ -34,9 +37,16 @@ data class ModelEntity(
     val outputPricePer1M: Double = 0.0,
     val cacheReadPricePer1M: Double = 0.0,
     val currency: String = "IDR",
-    val isPriceManual: Boolean = false
+    val isPriceManual: Boolean = false,
+    /** Tarif media per permintaan (1 gambar / 1 audio / 1 video), dalam mata uang `currency`. */
+    val pricePerUnit: Double = 0.0,
+    /** true bila kemampuan (gambar/alat/penalaran) diatur manual; tidak ditimpa saat sinkron. */
+    val capsManual: Boolean = false,
+    /** Pilihan durasi/resolusi/format dan tarif media (MediaCaps), bila diumumkan penyedia. */
+    val mediaJson: String? = null
 )
 
+@Serializable
 @Entity(tableName = "workspaces")
 data class WorkspaceEntity(
     @PrimaryKey val id: String,
@@ -49,18 +59,21 @@ data class WorkspaceEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Serializable
 @Entity(tableName = "tags")
 data class TagEntity(
     @PrimaryKey val id: String,
     val name: String
 )
 
+@Serializable
 @Entity(tableName = "conversation_tags", primaryKeys = ["conversationId", "tagId"])
 data class ConversationTagEntity(
     val conversationId: String,
     val tagId: String
 )
 
+@Serializable
 @Entity(tableName = "conversations")
 data class ConversationEntity(
     @PrimaryKey val id: String,
@@ -82,6 +95,7 @@ data class ConversationEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Serializable
 @Entity(tableName = "messages")
 data class MessageEntity(
     @PrimaryKey val id: String,
@@ -111,6 +125,7 @@ data class MessageEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Serializable
 @Entity(tableName = "attachments")
 data class AttachmentEntity(
     @PrimaryKey val id: String,
@@ -125,6 +140,7 @@ data class AttachmentEntity(
     val estTokens: Int = 0
 )
 
+@Serializable
 @Entity(tableName = "notes")
 data class NoteEntity(
     @PrimaryKey val id: String,
@@ -138,14 +154,33 @@ data class NoteEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "memories")
+@Serializable
+@Entity(tableName = "memories", primaryKeys = ["key", "workspaceId"])
 data class MemoryEntity(
-    @PrimaryKey val key: String,
+    val key: String,
     val value: String,
-    val workspaceId: String? = null,
-    val updatedAt: Long = System.currentTimeMillis()
+    /** Kosong = memori umum (berlaku di semua chat). */
+    val workspaceId: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** true = selalu dikirim ke setiap chat; selain itu hanya bila cocok dengan pertanyaan. */
+    val core: Boolean = false,
+    /** Nilai sebelum digantikan, untuk tombol Kembalikan. */
+    val previous: String? = null
 )
 
+/** Isi catatan sebelum diubah, untuk Riwayat & Urungkan. */
+@Serializable
+@Entity(tableName = "note_versions")
+data class NoteVersionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val noteId: String,
+    val title: String,
+    val content: String,
+    val source: String = "user", // user | ai
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 @Entity(tableName = "usage_logs")
 data class UsageLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -154,7 +189,7 @@ data class UsageLogEntity(
     val isPrivate: Boolean = false,
     val providerId: String,
     val modelId: String,
-    val kind: String = "chat", // chat | title | summary | workflow
+    val kind: String = "chat", // chat | title | summary | workflow | image | tts | stt | video | music
     val inputTokens: Int = 0,
     val outputTokens: Int = 0,
     val cachedTokens: Int = 0,

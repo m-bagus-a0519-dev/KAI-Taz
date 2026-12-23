@@ -4,7 +4,9 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class AppSettings(
     val theme: String = "system", // system | light | dark
     /** Palet warna tema: terracotta | sky_blue | slate_gray | obsidian | sage_green | lavender */
@@ -46,7 +48,15 @@ data class AppSettings(
     val googleBackupWifiOnly: Boolean = true,
     val googleBackupIncludePrivate: Boolean = false,
     val lastCloudBackupAt: Long = 0L,
-    val askedNotificationPermission: Boolean = false
+    val askedNotificationPermission: Boolean = false,
+    /** Batas biaya satu jawaban (0 = tanpa batas). Mode Agent memakai 3x lipat. */
+    val agentCostCapRp: Long = 2_000,
+    val maxToolCalls: Int = 12,
+    val toolImageGen: Boolean = true,
+    val imageModelId: String = "",
+    val ttsVoice: String = "alloy",
+    val ttsSpeed: Float = 1f,
+    val sttLanguage: String = "id"
 )
 
 class SettingsStore(context: Context) {
@@ -94,7 +104,14 @@ class SettingsStore(context: Context) {
         googleBackupWifiOnly = prefs.getBoolean("googleBackupWifiOnly", true),
         googleBackupIncludePrivate = prefs.getBoolean("googleBackupIncludePrivate", false),
         lastCloudBackupAt = prefs.getLong("lastCloudBackupAt", 0L),
-        askedNotificationPermission = prefs.getBoolean("askedNotificationPermission", false)
+        askedNotificationPermission = prefs.getBoolean("askedNotificationPermission", false),
+        agentCostCapRp = prefs.getLong("agentCostCapRp", 2_000),
+        maxToolCalls = prefs.getInt("maxToolCalls", 12),
+        toolImageGen = prefs.getBoolean("toolImageGen", true),
+        imageModelId = prefs.getString("imageModelId", "") ?: "",
+        ttsVoice = prefs.getString("ttsVoice", "alloy") ?: "alloy",
+        ttsSpeed = prefs.getFloat("ttsSpeed", 1f),
+        sttLanguage = prefs.getString("sttLanguage", "id") ?: "id"
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -141,6 +158,13 @@ class SettingsStore(context: Context) {
             .putBoolean("googleBackupIncludePrivate", s.googleBackupIncludePrivate)
             .putLong("lastCloudBackupAt", s.lastCloudBackupAt)
             .putBoolean("askedNotificationPermission", s.askedNotificationPermission)
+            .putLong("agentCostCapRp", s.agentCostCapRp)
+            .putInt("maxToolCalls", s.maxToolCalls)
+            .putBoolean("toolImageGen", s.toolImageGen)
+            .putString("imageModelId", s.imageModelId)
+            .putString("ttsVoice", s.ttsVoice)
+            .putFloat("ttsSpeed", s.ttsSpeed)
+            .putString("sttLanguage", s.sttLanguage)
             .apply()
     }
 }

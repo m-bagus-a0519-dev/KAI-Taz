@@ -69,6 +69,8 @@ data class ChatUiState(
     val forkedFromTitle: String? = null,
     val draft: String? = null,
     val limitPrompt: String? = null,
+    val pickedImage: String? = null,
+    val dismissedImage: String? = null,
     val error: String? = null
 ) {
     val isStreaming: Boolean get() = streams.isNotEmpty()
@@ -76,7 +78,11 @@ data class ChatUiState(
     val compareModel: ModelEntity? get() = models.firstOrNull { it.id == compareModelId }
     val isPrivate: Boolean get() = conversation?.isPrivate ?: newPrivate
     val appToolsOn: Int get() = appTools.count { it.name !in toolsOff }
-    val artifacts: List<ArtifactItem> get() = messages.flatMap { ArtifactJson.decode(it.artifactsJson) }
+    val artifacts: List<ArtifactItem> get() = messages.flatMap { ArtifactJson.decode(it.artifactsJson) }.filter { it.kind != MediaOptions.KIND && it.kind != AgentState.KIND }
+    /** Gambar yang akan diedit di mode Gambar: pilihan pengguna, atau gambar terakhir di chat. */
+    val editImage: String? get() = if (activeMode != "image" || pending.any { it.kind == "image" }) null else pickedImage ?: artifacts.lastOrNull { it.kind == "image" }?.uriOrContent?.takeIf { it.startsWith("/") && it != dismissedImage }
+    val agentMessage: MessageEntity? get() = messages.lastOrNull { it.role == "assistant" }?.takeIf { it.artifactsJson?.contains("\"kind\":\"agent\"") == true }
+    val agentLive: AgentState? get() = streams.values.firstNotNullOfOrNull { it.agent }
     val imageSizePixels: String get() = when (imageAspect) { "16:9" -> "1792x1024"; "9:16" -> "1024x1792"; else -> "1024x1024" }
     val providerMismatch: Boolean get() = conversation != null && provider != null && conversation.providerId != provider.id
     val modelContextWindow: Int get() = currentModel?.contextLength?.takeIf { it > 0 } ?: 128_000
@@ -158,7 +164,7 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
             combine(c.engine.confirms, convId) { m, id -> m.values.filter { it.convId == id } }.collect { cf -> _ui.update { it.copy(confirms = cf) } }
         }
         viewModelScope.launch {
-            combine(c.toolStore.tools, c.workflows.workflows, c.settings.state, c.providers.active, convFlow) { _, _, s, p, cv -> Triple(s, p, cv) }
+            combine(combine(c.toolStore.tools, c.workflows.workflows, c.tools.imageModel) { _, _, _ -> }, c.settings.state, c.providers.active, convFlow) { _, s, p, cv -> Triple(s, p, cv) }
                 .collect { (s, p, cv) ->
                     val priv = cv?.isPrivate ?: _ui.value.newPrivate
                     val list = runCatching { c.tools.availableFor(priv, p) }.getOrDefault(emptyList()).map { AppToolItem(it.name, it.title, it.kind) }
@@ -220,10 +226,15 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
                 messages = if (id == null) emptyList() else it.messages,
                 newPrivate = newPrivate, activeWorkspaceId = workspaceId ?: if (id == null) null else it.activeWorkspaceId,
                 activeMode = if (id == null) "text" else it.activeMode, compareModelId = null,
-                pending = emptyList(), error = null
+                pending = emptyList(), error = null, pickedImage = null, dismissedImage = null
             )
         }
         pickModel()
+        // Chat baru di ruang kerja memakai model bawaan proyek.
+        if (id == null && workspaceId != null) viewModelScope.launch {
+            val want = c.workspaces.get(workspaceId)?.defaultModelId?.takeIf { it.isNotBlank() } ?: return@launch
+            if (_ui.value.models.any { it.id == want } && convId.value == null) _ui.update { it.copy(modelId = want) }
+        }
     }
 
     fun usageInConversation(): Flow<List<UsageModelRow>> =
@@ -255,9 +266,16 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.chats.updateConversation(cv.copy(providerId = p.id, modelId = mid)) }
     }
 
-    fun saveManualModelPrice(model: ModelEntity, inPrice: Double, outPrice: Double, cachePrice: Double, currency: String) {
+    /** Simpan harga & kemampuan model. Hanya bagian yang benar-benar diubah yang dikunci dari sinkron berikutnya. */
+    fun saveModelSettings(model: ModelEntity, inPrice: Double, outPrice: Double, cachePrice: Double, currency: String, vision: Boolean, tools: Boolean, reasoning: Boolean, unitPrice: Double) {
         viewModelScope.launch {
-            c.models.save(model.copy(inputPricePer1M = inPrice.coerceAtLeast(0.0), outputPricePer1M = outPrice.coerceAtLeast(0.0), cacheReadPricePer1M = cachePrice.coerceAtLeast(0.0), currency = currency.uppercase(), isPriceManual = true))
+            val priced = inPrice != model.inputPricePer1M || outPrice != model.outputPricePer1M || cachePrice != model.cacheReadPricePer1M || !currency.equals(model.currency, true)
+            val caps = vision != model.vision || tools != model.tools || reasoning != model.reasoning
+            c.models.save(model.copy(
+                inputPricePer1M = inPrice.coerceAtLeast(0.0), outputPricePer1M = outPrice.coerceAtLeast(0.0), cacheReadPricePer1M = cachePrice.coerceAtLeast(0.0),
+                currency = currency.uppercase(), isPriceManual = model.isPriceManual || priced, vision = vision, tools = tools, reasoning = reasoning,
+                capsManual = model.capsManual || caps, pricePerUnit = unitPrice.coerceAtLeast(0.0)
+            ))
         }
     }
 
@@ -358,11 +376,28 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
     fun unlocked() { c.vault.open(); _ui.update { it.copy(locked = false) } }
     fun dismissError() = _ui.update { it.copy(error = null) }
     fun dismissLimit() { pendingForceText = null; _ui.update { it.copy(limitPrompt = null) } }
-    fun confirmSendOverLimit() { val t = pendingForceText ?: ""; pendingForceText = null; _ui.update { it.copy(limitPrompt = null) }; send(t, force = true) }
+    fun confirmSendOverLimit() { val t = pendingForceText ?: ""; val o = pendingOptions; pendingForceText = null; pendingOptions = null; _ui.update { it.copy(limitPrompt = null) }; send(t, force = true, options = o) }
     fun showError(msg: String) = _ui.update { it.copy(error = msg) }
     fun removePending(id: String) = _ui.update { it.copy(pending = it.pending.filterNot { p -> p.id == id }) }
     fun stop() { _ui.value.conversation?.let { c.engine.stop(it.id) } }
     fun answerConfirm(id: String, decision: String) = c.engine.answerConfirm(id, decision)
+    fun editThisImage(path: String) { _ui.update { it.copy(pickedImage = path, dismissedImage = null) }; if (_ui.value.activeMode != "image") setMode("image") }
+    fun stopEditingImage() = _ui.update { s -> s.copy(pickedImage = null, dismissedImage = s.artifacts.lastOrNull { it.kind == "image" }?.uriOrContent) }
+    /** Arahan untuk Agent yang sedang bekerja. */
+    fun steer(text: String) { val id = _ui.value.conversation?.id ?: return; if (text.isNotBlank() && !c.engine.steer(id, text)) flash("Agent sudah selesai. Kirim lagi sebagai pesan biasa.") }
+    fun resumeAgent(m: MessageEntity, repeatOutward: Boolean) {
+        val s = _ui.value; if (s.isStreaming) return
+        val cv = s.conversation ?: return
+        viewModelScope.launch {
+            val p = c.providers.get(m.providerId ?: cv.providerId) ?: s.provider ?: return@launch
+            val key = c.providers.keyFor(p) ?: run { showError(AppError.MissingKey.message ?: "API key kosong"); return@launch }
+            val mid = s.modelId?.takeIf { x -> p.id == s.provider?.id && s.models.any { it.id == x } } ?: m.modelId ?: cv.modelId
+            c.engine.generate(cv.copy(activeMode = "agent"), p, key, mid, c.models.get(p.id, mid), resume = m, repeatOutward = repeatOutward)
+        }
+    }
+    suspend fun flowFromAgent(m: MessageEntity) = c.engine.workflowFromAgent(m, c.tools.enabledTools().map { it.name }.toSet())
+    suspend fun writeLyrics(style: String, current: String): String = c.engine.quickText(_ui.value.provider ?: error("Penyedia belum aktif"), "Kamu penulis lirik lagu. Balas hanya liriknya, dengan penanda [Verse], [Chorus], [Bridge]. Maksimal 1.500 karakter. Bahasa mengikuti permintaan; bawaannya Indonesia.", "Gaya dan suasana: ${style.ifBlank { "bebas" }}" + if (current.isBlank()) "\nTulis lirik baru." else "\nLanjutkan atau rapikan lirik ini:\n$current").take(3400)
+
     fun setImageAspect(aspect: String) = _ui.update { it.copy(imageAspect = aspect) }
 
     fun selectModel(id: String) {
@@ -395,13 +430,16 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
         _ui.update { it.copy(toolsOff = next) }
     }
 
+    /** Rekaman mode Transkrip: langsung dilampirkan. */
+    fun attachRecording(file: java.io.File) = _ui.update { it.copy(pending = it.pending + c.files.audio(file, file.name)) }
+    fun undoNoteEdit(noteId: String) { viewModelScope.launch { flash(if (c.notes.undoAiEdit(noteId)) "Catatan dikembalikan ke isi sebelumnya." else "Tidak ada perubahan AI yang bisa diurungkan.") } }
     fun toggleBookmark(m: MessageEntity) { viewModelScope.launch { c.chats.setBookmark(m.id, !m.bookmarked) } }
     fun togglePinNote(n: NoteEntity) { viewModelScope.launch { c.notes.save(n.copy(pinnedToContext = !n.pinnedToContext)) } }
 
     fun attach(uri: Uri) {
         _ui.update { it.copy(attaching = true) }
         viewModelScope.launch {
-            try { val a = c.files.extract(uri); _ui.update { it.copy(pending = it.pending + a, attaching = false) } }
+            try { val a = c.files.extractAll(uri); _ui.update { it.copy(pending = it.pending + a, attaching = false) }; a.firstNotNullOfOrNull { it.warning }?.let { flash(it) } }
             catch (e: Exception) { _ui.update { it.copy(attaching = false, error = e.message ?: "Gagal lampirkan file") } }
         }
     }
@@ -415,7 +453,10 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
         return null
     }
 
-    fun send(text: String, force: Boolean = false) {
+    fun sendMedia(o: MediaOptions) = send(listOf(o.prompt, o.lyrics.takeIf { it.isNotBlank() && !o.instrumental }?.let { "Lirik:\n$it" }).filterNotNull().filter { it.isNotBlank() }.joinToString("\n\n"), options = o)
+
+    private var pendingOptions: MediaOptions? = null
+    fun send(text: String, force: Boolean = false, options: MediaOptions? = null) {
         val s = _ui.value
         if (s.isStreaming || (text.isBlank() && s.pending.isEmpty())) return
         val p = s.provider ?: return
@@ -424,7 +465,7 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
         val compareId = s.compareModelId?.takeIf { it != modelId && s.activeMode in setOf("text", "agent") }
 
         viewModelScope.launch {
-            if (!force) checkBudgetLimit()?.let { warn -> pendingForceText = text; _ui.update { it.copy(limitPrompt = warn) }; return@launch }
+            if (!force) checkBudgetLimit()?.let { warn -> pendingForceText = text; pendingOptions = options; _ui.update { it.copy(limitPrompt = warn) }; return@launch }
             val now = System.currentTimeMillis()
             val cv = s.conversation ?: ConversationEntity(
                 id = c.chats.newId(), title = text.lineSequence().firstOrNull()?.take(48)?.ifBlank { null } ?: "Percakapan baru",
@@ -436,12 +477,14 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
                 draftOff = emptySet()
                 convId.value = it.id
             }
-            val userMsg = MessageEntity(c.chats.newId(), cv.id, "user", text.trim(), createdAt = now)
+            val opts = options ?: s.editImage?.let { MediaOptions("image", text.trim(), image = it) }
+            val userMsg = MessageEntity(c.chats.newId(), cv.id, "user", text.trim(), createdAt = now, artifactsJson = opts?.let { ArtifactJson.encode(listOf(it.toArtifact())) })
             c.chats.upsertMessage(userMsg, cv.isPrivate)
             if (s.pending.isNotEmpty()) {
                 c.chats.insertAttachments(s.pending.map { a -> AttachmentEntity(a.id, userMsg.id, cv.id, a.fileName, a.mimeType, a.localPath, a.kind, a.text, a.pageCount, a.estTokens) }, cv.isPrivate)
             }
-            _ui.update { it.copy(pending = emptyList(), error = null) }
+            _ui.update { it.copy(pending = emptyList(), error = null, pickedImage = null) }
+            if (s.activeWorkspaceId != null) c.workspaces.touch(s.activeWorkspaceId)
             val readyConv = c.engine.ensureSummary(cv.copy(modelId = modelId, activeMode = s.activeMode, reasoningEffort = s.reasoningEffort), p, key, modelId)
             val m1 = c.models.get(p.id, modelId)
             if (compareId != null) {

@@ -35,13 +35,17 @@ interface ModelDao {
     fun observe(providerId: String): Flow<List<ModelEntity>>
     @Query("SELECT * FROM models WHERE providerId = :providerId ORDER BY name ASC")
     suspend fun getAll(providerId: String): List<ModelEntity>
+    @Query("SELECT * FROM models")
+    suspend fun getEverything(): List<ModelEntity>
+    @Query("UPDATE models SET tools = :tools WHERE providerId = :providerId AND id = :id")
+    suspend fun setTools(providerId: String, id: String, tools: Boolean)
     @Query("SELECT * FROM models WHERE providerId = :providerId AND id = :id LIMIT 1")
     suspend fun get(providerId: String, id: String): ModelEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(m: ModelEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(list: List<ModelEntity>)
-    @Query("DELETE FROM models WHERE providerId = :providerId AND isPriceManual = 0")
+    @Query("DELETE FROM models WHERE providerId = :providerId AND isPriceManual = 0 AND capsManual = 0")
     suspend fun clearNonManual(providerId: String)
     @Query("DELETE FROM models WHERE providerId = :providerId")
     suspend fun clear(providerId: String)
@@ -69,6 +73,10 @@ interface TagDao {
     fun observeForConversation(convId: String): Flow<List<TagEntity>>
     @Query("SELECT tagId FROM conversation_tags WHERE conversationId = :convId")
     suspend fun getTagIdsFor(convId: String): List<String>
+    @Query("SELECT * FROM tags")
+    suspend fun getAll(): List<TagEntity>
+    @Query("SELECT * FROM conversation_tags")
+    suspend fun getAllLinks(): List<ConversationTagEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(t: TagEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -102,6 +110,10 @@ interface ConversationDao {
     suspend fun get(id: String): ConversationEntity?
     @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
     suspend fun getAll(): List<ConversationEntity>
+    @Query("SELECT * FROM conversations WHERE workspaceId = :wsId AND isPrivate = 0 ORDER BY pinned DESC, updatedAt DESC")
+    fun observeByWorkspace(wsId: String): Flow<List<ConversationEntity>>
+    @Query("UPDATE conversations SET workspaceId = NULL WHERE workspaceId = :wsId")
+    suspend fun detachWorkspace(wsId: String)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(c: ConversationEntity)
     @Update
@@ -118,6 +130,11 @@ interface MessageDao {
     fun observe(convId: String): Flow<List<MessageEntity>>
     @Query("SELECT * FROM messages WHERE conversationId = :convId ORDER BY createdAt ASC")
     suspend fun getForConversation(convId: String): List<MessageEntity>
+    @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
+    suspend fun get(id: String): MessageEntity?
+    /** Jawaban yang terputus karena app mati di tengah jalan. */
+    @Query("UPDATE messages SET status = 'STOPPED' WHERE status = 'STREAMING'")
+    suspend fun markInterrupted(): Int
     @Query("SELECT * FROM messages WHERE bookmarked = 1 ORDER BY createdAt DESC")
     fun observeBookmarked(): Flow<List<MessageEntity>>
     @Query("SELECT * FROM messages ORDER BY createdAt ASC")
@@ -164,8 +181,23 @@ interface NoteDao {
     suspend fun getAll(): List<NoteEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(n: NoteEntity)
+    @Query("UPDATE notes SET workspaceId = NULL WHERE workspaceId = :wsId")
+    suspend fun detachWorkspace(wsId: String)
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Insert
+    suspend fun addVersion(v: NoteVersionEntity)
+    @Query("SELECT * FROM note_versions WHERE noteId = :noteId ORDER BY createdAt DESC, id DESC LIMIT 20")
+    fun observeVersions(noteId: String): Flow<List<NoteVersionEntity>>
+    @Query("SELECT * FROM note_versions WHERE noteId = :noteId ORDER BY createdAt DESC, id DESC LIMIT 1")
+    suspend fun latestVersion(noteId: String): NoteVersionEntity?
+    @Query("SELECT * FROM note_versions")
+    suspend fun getAllVersions(): List<NoteVersionEntity>
+    @Query("DELETE FROM note_versions WHERE id = :id")
+    suspend fun deleteVersion(id: Long)
+    @Query("DELETE FROM note_versions WHERE noteId = :noteId AND id NOT IN (SELECT id FROM note_versions WHERE noteId = :noteId ORDER BY createdAt DESC, id DESC LIMIT 20)")
+    suspend fun trimVersions(noteId: String)
 }
 
 @Dao
@@ -176,8 +208,12 @@ interface MemoryDao {
     suspend fun getAll(): List<MemoryEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(m: MemoryEntity)
-    @Query("DELETE FROM memories WHERE key = :key")
-    suspend fun delete(key: String)
+    @Query("SELECT * FROM memories WHERE workspaceId = '' OR workspaceId = :wsId ORDER BY updatedAt DESC")
+    suspend fun getRelevant(wsId: String): List<MemoryEntity>
+    @Query("DELETE FROM memories WHERE key = :key AND workspaceId = :wsId")
+    suspend fun delete(key: String, wsId: String)
+    @Query("DELETE FROM memories WHERE workspaceId = :wsId")
+    suspend fun deleteForWorkspace(wsId: String)
 }
 
 @Dao
@@ -188,6 +224,10 @@ interface UsageDao {
     fun observeCostSince(since: Long): Flow<Long>
     @Query("SELECT COALESCE(SUM(COALESCE(costRupiah, 0)), 0) FROM usage_logs WHERE createdAt >= :since")
     suspend fun totalCostSince(since: Long): Long
+    @Query("SELECT * FROM usage_logs")
+    suspend fun getAll(): List<UsageLogEntity>
+    @Query("SELECT * FROM usage_logs WHERE createdAt >= :since")
+    suspend fun getSince(since: Long): List<UsageLogEntity>
     @Query("DELETE FROM usage_logs")
     suspend fun clearAll()
     @Query("""

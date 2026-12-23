@@ -1,6 +1,5 @@
 package com.kaitaz.app.ui.components
 
-import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -10,7 +9,6 @@ import android.graphics.Canvas
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.Image
@@ -55,7 +53,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
@@ -308,95 +305,13 @@ fun NativeSvgBlock(svgSource: String, modifier: Modifier = Modifier) {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun DiagramWebBlock(kind: String, source: String, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp)) {
-            Text(if (kind == "mermaid") "Diagram Mermaid" else "Grafik Data", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.height(6.dp))
-            val sanitized = source.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            val html = if (kind == "mermaid") {
-                """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-                <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js" onerror="document.getElementById('fb').style.display='block';document.getElementById('mm').style.display='none'"></script>
-                </head><body style="margin:0;padding:4px;background:transparent">
-                <div id="mm" class="mermaid">$sanitized</div>
-                <pre id="fb" style="display:none;white-space:pre-wrap;font-family:monospace;font-size:12px;color:#333">$sanitized</pre>
-                <script>if(window.mermaid){mermaid.initialize({startOnLoad:true,theme:'default'});}</script>
-                </body></html>""".trimIndent()
-            } else {
-                """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-                <body style="margin:0;padding:4px;font-family:sans-serif;background:transparent">
-                <div id="chart"></div>
-                <pre id="fb" style="display:none;white-space:pre-wrap;font-family:monospace;font-size:12px;color:#333">$sanitized</pre>
-                <script>
-                (function(){
-                  try {
-                    var cfg = JSON.parse(${org.json.JSONObject.quote(source)});
-                    var labels = cfg.labels || (cfg.data && cfg.data.labels) || [];
-                    var ds = (cfg.datasets && cfg.datasets[0]) || (cfg.data && cfg.data.datasets && cfg.data.datasets[0]) || null;
-                    var vals = (ds && ds.data) || cfg.values || cfg.data || [];
-                    if (!Array.isArray(vals) || vals.length === 0) throw new Error('empty');
-                    var nums = vals.map(function(v){ return Number(v) || 0; });
-                    var max = Math.max.apply(null, nums.concat([1]));
-                    var w = 320, h = 170, padL = 34, padB = 26, padT = 14, padR = 10;
-                    var cw = w - padL - padR, ch = h - padT - padB;
-                    var isLine = (cfg.type || '').toLowerCase() === 'line';
-                    var svg = '<svg viewBox="0 0 '+w+' '+h+'" style="width:100%;height:auto">';
-                    svg += '<line x1="'+padL+'" y1="'+(padT+ch)+'" x2="'+(w-padR)+'" y2="'+(padT+ch)+'" stroke="#cbd5e1"/>';
-                    svg += '<line x1="'+padL+'" y1="'+padT+'" x2="'+padL+'" y2="'+(padT+ch)+'" stroke="#cbd5e1"/>';
-                    if (isLine) {
-                      var pts = nums.map(function(v,i){
-                        var x = padL + (nums.length===1 ? cw/2 : (i/(nums.length-1))*cw);
-                        var y = padT + ch - (v/max)*ch;
-                        return x.toFixed(1)+','+y.toFixed(1);
-                      }).join(' ');
-                      svg += '<polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="'+pts+'"/>';
-                      nums.forEach(function(v,i){
-                        var x = padL + (nums.length===1 ? cw/2 : (i/(nums.length-1))*cw);
-                        var y = padT + ch - (v/max)*ch;
-                        svg += '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3" fill="#2563eb"/>';
-                      });
-                    } else {
-                      var bw = Math.max(8, (cw / nums.length) * 0.65);
-                      var step = cw / nums.length;
-                      nums.forEach(function(v,i){
-                        var bh = (v/max)*ch;
-                        var x = padL + i*step + (step-bw)/2;
-                        var y = padT + ch - bh;
-                        svg += '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+bh.toFixed(1)+'" rx="3" fill="#2563eb"/>';
-                      });
-                    }
-                    labels.forEach(function(lb,i){
-                      if (i < nums.length) {
-                        var x = padL + (isLine ? (nums.length===1?cw/2:(i/(nums.length-1))*cw) : (i+0.5)*(cw/nums.length));
-                        svg += '<text x="'+x.toFixed(1)+'" y="'+(h-8)+'" font-size="9" text-anchor="middle" fill="#64748b">'+String(lb).slice(0,8)+'</text>';
-                      }
-                    });
-                    svg += '</svg>';
-                    document.getElementById('chart').innerHTML = svg;
-                  } catch (e) {
-                    document.getElementById('fb').style.display = 'block';
-                  }
-                })();
-                </script></body></html>""".trimIndent()
-            }
-            AndroidView(
-                factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = true; setBackgroundColor(android.graphics.Color.TRANSPARENT); loadDataWithBaseURL("https://localhost", html, "text/html", "utf-8", null) } },
-                update = { wv -> wv.loadDataWithBaseURL("https://localhost", html, "text/html", "utf-8", null) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 280.dp)
-            )
-        }
-    }
-}
-
 // ==============================================================================
 // FULL MARKDOWN RENDERER (Tables, Links, Quotes, Checklists, Numbered Lists, Math, Rules, Inline Images, SelectionContainer)
 // ==============================================================================
 
 private sealed interface MdBlock {
     data class Prose(val text: String) : MdBlock
-    data class Code(val lang: String, val code: String) : MdBlock
+    data class Code(val lang: String, val code: String, val closed: Boolean = true) : MdBlock
     data class Table(val header: List<String>, val rows: List<List<String>>) : MdBlock
     data class Quote(val text: String) : MdBlock
     data class Math(val tex: String) : MdBlock
@@ -428,7 +343,7 @@ private fun parseMarkdownBlocks(src: String): List<MdBlock> {
                 val lang = t.removePrefix("```").trim().substringBefore(' ')
                 val code = StringBuilder(); i++
                 while (i < lines.size && !lines[i].trimStart().startsWith("```")) { code.append(lines[i]).append('\n'); i++ }
-                rawBlocks.add(MdBlock.Code(lang, code.toString().trimEnd('\n')))
+                rawBlocks.add(MdBlock.Code(lang, code.toString().trimEnd('\n'), closed = i < lines.size))
                 i++
             }
             t.startsWith("$$") -> {
@@ -542,10 +457,11 @@ fun MarkdownText(
             when (block) {
                 is MdBlock.Code -> {
                     val lang = block.lang.lowercase()
-                    if (lang == "svg" && block.code.contains("<svg")) {
+                    if (lang == "svg" && block.code.contains("<svg") && block.closed) {
                         NativeSvgBlock(block.code)
                     } else if (lang == "mermaid" || lang == "chart") {
-                        DiagramWebBlock(lang, block.code)
+                        // Digambar hanya setelah blok selesai ditulis; sebelumnya cukup penanda proses.
+                        key(block.code.hashCode(), block.closed) { DiagramWebBlock(lang, block.code, closed = block.closed) }
                     } else {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CodeBg)) {
                             Row(Modifier.fillMaxWidth().background(CodeHeader).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -649,5 +565,14 @@ private fun StyledProse(src: String, codeBg: Color, linkColor: Color, color: Col
     }
     SelectionContainer(modifier) {
         Text(styled, color = color, fontSize = 15.sp, lineHeight = 23.sp)
+    }
+}
+
+/** Teks dengan kata yang cocok dengan pencarian ditebalkan. */
+fun highlighted(text: String, query: String): androidx.compose.ui.text.AnnotatedString {
+    val hits = com.kaitaz.app.domain.LocalSearch.matches(text, query)
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        hits.forEach { addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold), it.first, it.last + 1) }
     }
 }

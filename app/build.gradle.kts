@@ -14,8 +14,8 @@ android {
         applicationId = "com.kaitaz.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 103
-        versionName = "1.0.3"
+        versionCode = 120
+        versionName = "1.2.0"
 
         resourceConfigurations += listOf("en", "in", "id")
 
@@ -25,11 +25,14 @@ android {
     }
 
     signingConfigs {
+        // Kunci rilis dibaca dari variabel lingkungan (GitHub Secrets), tidak pernah disimpan di repo.
         create("release") {
-            storeFile = file("../../debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            System.getenv("KAI_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { path ->
+                storeFile = file(path)
+                storePassword = System.getenv("KAI_STORE_PASSWORD")
+                keyAlias = System.getenv("KAI_KEY_ALIAS")
+                keyPassword = System.getenv("KAI_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: System.getenv("KAI_STORE_PASSWORD")
+            }
             enableV1Signing = false
             enableV2Signing = true
             enableV3Signing = true
@@ -40,7 +43,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null } ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -109,6 +112,7 @@ dependencies {
 
     // WorkManager (Workflow Scheduler & Google Drive Auto Backup)
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    testImplementation("junit:junit:4.13.2")
 
     // Security & Sandbox
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

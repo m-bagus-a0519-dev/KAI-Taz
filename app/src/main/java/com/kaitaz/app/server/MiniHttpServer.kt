@@ -1,59 +1,208 @@
 package com.kaitaz.app.server
 
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 
-data class HttpRequest(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val body: ByteArray, val remote: InetAddress) {
+class HttpRequest(
+    val method: String,
+    val path: String,
+    val query: Map<String, String>,
+    /** Nama header dalam huruf kecil. */
+    val headers: Map<String, String>,
+    val body: ByteArray,
+    val remote: InetAddress
+) {
     fun header(name: String): String? = headers[name.lowercase()]
-    fun bodyText(): String = body.toString(Charsets.UTF_8)
+    fun bodyText(): String = String(body, Charsets.UTF_8)
 }
-data class HttpResponse(val status: Int, val contentType: String, val body: ByteArray, val headers: Map<String, String> = emptyMap()) {
+
+sealed class HttpResponse {
+    class Bytes(
+        val status: Int,
+        val contentType: String,
+        val body: ByteArray,
+        val extraHeaders: Map<String, String> = emptyMap()
+    ) : HttpResponse()
+
+    /** Respons yang ditulis bertahap (streaming). Koneksi ditutup setelah selesai. */
+    class Stream(val contentType: String, val writer: suspend (StreamWriter) -> Unit) : HttpResponse()
+
     companion object {
-        fun text(code: Int, txt: String) = HttpResponse(code, "text/plain; charset=utf-8", txt.toByteArray())
-        fun json(code: Int, raw: String) = HttpResponse(code, "application/json; charset=utf-8", raw.toByteArray())
+        fun json(status: Int, body: String) = Bytes(status, "application/json; charset=utf-8", body.toByteArray(Charsets.UTF_8))
+        fun text(status: Int, body: String) = Bytes(status, "text/plain; charset=utf-8", body.toByteArray(Charsets.UTF_8))
     }
 }
 
-class MiniHttpServer(private val scope: CoroutineScope, private val handler: suspend (HttpRequest) -> HttpResponse) {
-    private var server: ServerSocket? = null; private var job: Job? = null
+class StreamWriter(private val out: OutputStream) {
+    /** Tulis satu baris (NDJSON) lalu langsung kirim. Melempar IOException bila klien sudah putus. */
+    fun line(text: String) {
+        out.write((text + "\n").toByteArray(Charsets.UTF_8))
+        out.flush()
+    }
+}
+
+/**
+ * Server HTTP/1.1 kecil di atas ServerSocket (tanpa library tambahan).
+ * Satu request per koneksi (Connection: close), cukup untuk satu-dua perangkat pribadi.
+ */
+class MiniHttpServer(
+    private val scope: CoroutineScope,
+    private val handler: suspend (HttpRequest) -> HttpResponse
+) {
+    private var server: ServerSocket? = null
+    private var acceptJob: Job? = null
+
+    val isRunning: Boolean get() = server?.isClosed == false
+
+    @Throws(IOException::class)
     fun start(port: Int) {
-        stop(); val ss = ServerSocket(port); server = ss
-        job = scope.launch(Dispatchers.IO) { while (isActive && !ss.isClosed) { val sock = runCatching { ss.accept() }.getOrNull() ?: break; launch { handleSocket(sock) } } }
-    }
-    fun stop() { runCatching { server?.close() }; server = null; job?.cancel(); job = null }
-    private suspend fun handleSocket(sock: Socket) {
-        sock.use { s ->
-            s.soTimeout = 15_000
-            val req = readRequest(BufferedInputStream(s.getInputStream()), s.inetAddress) ?: return
-            val res = runCatching { handler(req) }.getOrElse { HttpResponse.json(500, """{"error":"${it.message}"}""") }
-            val out = s.getOutputStream()
-            val head = buildString {
-                append("HTTP/1.1 ${res.status} OK\r\nContent-Type: ${res.contentType}\r\nContent-Length: ${res.body.size}\r\nConnection: close\r\n")
-                res.headers.forEach { (k, v) -> append("$k: $v\r\n") }; append("\r\n")
+        stop()
+        val s = ServerSocket()
+        s.reuseAddress = true
+        s.bind(InetSocketAddress(port))
+        server = s
+        acceptJob = scope.launch(Dispatchers.IO) {
+            while (!s.isClosed) {
+                val sock = try { s.accept() } catch (e: IOException) { break }
+                launch(Dispatchers.IO) { handle(sock) }
             }
-            out.write(head.toByteArray(Charsets.US_ASCII)); out.write(res.body); out.flush()
         }
     }
-    private fun readRequest(inp: BufferedInputStream, remote: InetAddress): HttpRequest? {
-        val buf = ByteArrayOutputStream(); var count = 0
-        while (count < 32_768) {
-            val b = inp.read(); if (b < 0) return null; buf.write(b); count++
-            val a = buf.toByteArray()
-            if (a.size >= 4 && a[a.size - 4] == 13.toByte() && a[a.size - 3] == 10.toByte() && a[a.size - 2] == 13.toByte() && a[a.size - 1] == 10.toByte()) break
+
+    fun stop() {
+        runCatching { server?.close() }
+        server = null
+        acceptJob?.cancel()
+        acceptJob = null
+    }
+
+    private suspend fun handle(sock: Socket) {
+        try {
+            sock.use { s ->
+                s.soTimeout = 30_000
+                val input = BufferedInputStream(s.getInputStream())
+                val out = s.getOutputStream()
+                val requestLine = readLine(input) ?: return
+                val parts = requestLine.split(' ')
+                if (parts.size < 2) { write(out, HttpResponse.text(400, "Bad request")); return }
+                val method = parts[0].uppercase()
+                val target = parts[1]
+
+                val headers = HashMap<String, String>()
+                while (true) {
+                    val line = readLine(input) ?: return
+                    if (line.isEmpty()) break
+                    val idx = line.indexOf(':')
+                    if (idx > 0) headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
+                    if (headers.size > 100) { write(out, HttpResponse.text(431, "Too many headers")); return }
+                }
+
+                val length = headers["content-length"]?.toIntOrNull() ?: 0
+                if (length > (if (target.startsWith("/api/upload") && headers.containsKey("authorization")) MAX_UPLOAD else MAX_BODY)) { write(out, HttpResponse.text(413, "Body terlalu besar")); return }
+                val body = readBody(input, length)
+
+                val path = target.substringBefore('?')
+                val query = parseQuery(target.substringAfter('?', ""))
+                val req = HttpRequest(method, decode(path), query, headers, body, s.inetAddress)
+                val res = try {
+                    handler(req)
+                } catch (e: Exception) {
+                    HttpResponse.json(500, """{"error":"server","message":${jsonString(e.message ?: "Terjadi kesalahan")}}""")
+                }
+                write(out, res)
+            }
+        } catch (e: Exception) {
+            // Klien putus / timeout: abaikan.
         }
-        val lines = buf.toString("ISO-8859-1").split("\r\n").filter { it.isNotEmpty() }
-        val parts = lines.firstOrNull()?.split(" ") ?: return null; if (parts.size < 2) return null
-        val path = parts[1].substringBefore('?'); val qStr = parts[1].substringAfter('?', "")
-        val query = if (qStr.isBlank()) emptyMap() else qStr.split('&').mapNotNull { val p = it.split('=', limit = 2); if (p[0].isBlank()) null else URLDecoder.decode(p[0], "UTF-8") to URLDecoder.decode(p.getOrElse(1) { "" }, "UTF-8") }.toMap()
-        val headers = HashMap<String, String>()
-        lines.drop(1).forEach { l -> val i = l.indexOf(':'); if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim() }
-        val cl = (headers["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, 5 * 1024 * 1024)
-        val body = ByteArray(cl); var r = 0; while (r < cl) { val n = inp.read(body, r, cl - r); if (n < 0) break; r += n }
-        return HttpRequest(parts[0].uppercase(), path, query, headers, body, remote)
+    }
+
+    private suspend fun write(out: OutputStream, res: HttpResponse) {
+        when (res) {
+            is HttpResponse.Bytes -> {
+                val sb = StringBuilder()
+                sb.append("HTTP/1.1 ").append(res.status).append(' ').append(reason(res.status)).append("\r\n")
+                sb.append("Content-Type: ").append(res.contentType).append("\r\n")
+                sb.append("Content-Length: ").append(res.body.size).append("\r\n")
+                if ("Cache-Control" !in res.extraHeaders) sb.append("Cache-Control: no-store\r\n")
+                sb.append("X-Content-Type-Options: nosniff\r\n")
+                sb.append("Connection: close\r\n")
+                res.extraHeaders.forEach { (k, v) -> sb.append(k).append(": ").append(v).append("\r\n") }
+                sb.append("\r\n")
+                out.write(sb.toString().toByteArray(Charsets.UTF_8))
+                out.write(res.body)
+                out.flush()
+            }
+            is HttpResponse.Stream -> {
+                val head = "HTTP/1.1 200 OK\r\n" +
+                    "Content-Type: ${res.contentType}\r\n" +
+                    "Cache-Control: no-store\r\n" +
+                    "X-Accel-Buffering: no\r\n" +
+                    "Connection: close\r\n\r\n"
+                out.write(head.toByteArray(Charsets.UTF_8))
+                out.flush()
+                res.writer(StreamWriter(out))
+            }
+        }
+    }
+
+    private fun readLine(input: InputStream): String? {
+        val buf = ByteArrayOutputStream()
+        while (true) {
+            val b = input.read()
+            if (b == -1) return if (buf.size() == 0) null else buf.toString(Charsets.UTF_8.name())
+            if (b == '\n'.code) break
+            if (b != '\r'.code) buf.write(b)
+            if (buf.size() > 16_384) return null
+        }
+        return buf.toString(Charsets.UTF_8.name())
+    }
+
+    private fun readBody(input: InputStream, length: Int): ByteArray {
+        if (length <= 0) return ByteArray(0)
+        val data = ByteArray(length)
+        var read = 0
+        while (read < length) {
+            val n = input.read(data, read, length - read)
+            if (n == -1) break
+            read += n
+        }
+        return if (read == length) data else data.copyOf(read)
+    }
+
+    companion object {
+        const val MAX_BODY = 2 * 1024 * 1024
+        const val MAX_UPLOAD = 25 * 1024 * 1024
+
+        private fun decode(s: String): String = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+
+        fun parseQuery(q: String): Map<String, String> =
+            if (q.isBlank()) emptyMap()
+            else q.split('&').mapNotNull { p ->
+                val k = p.substringBefore('=')
+                if (k.isBlank()) null else decode(k) to decode(p.substringAfter('=', ""))
+            }.toMap()
+
+        fun reason(code: Int): String = when (code) {
+            200 -> "OK"; 201 -> "Created"; 204 -> "No Content"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"
+            404 -> "Not Found"; 405 -> "Method Not Allowed"; 409 -> "Conflict"; 413 -> "Payload Too Large"
+            423 -> "Locked"; 429 -> "Too Many Requests"; 431 -> "Request Header Fields Too Large"
+            500 -> "Internal Server Error"; 503 -> "Service Unavailable"
+            else -> "Status"
+        }
+
+        /** String JSON yang aman (dengan tanda kutip). */
+        fun jsonString(s: String): String = kotlinx.serialization.json.JsonPrimitive(s).toString()
     }
 }

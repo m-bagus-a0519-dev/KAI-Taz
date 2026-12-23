@@ -77,7 +77,7 @@ fun ChatDrawer(
                 Spacer(Modifier.width(8.dp))
                 Text("KAI Taz", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text("v1.0.3", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("v1.2.0", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(10.dp))
 

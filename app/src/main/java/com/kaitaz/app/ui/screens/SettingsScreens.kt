@@ -34,13 +34,14 @@ import com.kaitaz.app.AppContainer
 import com.kaitaz.app.backup.BackupOptions
 import com.kaitaz.app.data.db.ProviderEntity
 import com.kaitaz.app.domain.Cost
-import com.kaitaz.app.tools.ToolDef
 import com.kaitaz.app.ui.MainActivity
 import com.kaitaz.app.ui.Routes
 import com.kaitaz.app.ui.components.*
 import com.kaitaz.app.ui.theme.KaiTazPalettes
 import com.kaitaz.app.ui.theme.ThemePaletteOption
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 // ---------------- PENGATURAN UTAMA (PROVIDER PALING ATAS + KATEGORI BUKA-TUTUP RAPI) ----------------
@@ -55,24 +56,25 @@ fun SettingsScreen(container: AppContainer, activity: Activity, onBack: () -> Un
 
     // Kategori yang sedang dibuka (bawaan null = semua terlipat rapi agar layar lega)
     var openCategory by remember { mutableStateOf<String?>(null) }
-    var backupPassword by remember { mutableStateOf("") }
+    var backupPassword by remember { mutableStateOf(container.keys.backupPassword) }
+    var rememberPassword by remember { mutableStateOf(container.keys.backupPassword.isNotBlank()) }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var cloudBusy by remember { mutableStateOf(false) }
 
     val localExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) scope.launch {
             statusMsg = runCatching {
-                val bytes = container.backup.createBackupBytes(BackupOptions(includePrivateChats = s.googleBackupIncludePrivate, password = backupPassword))
-                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                "Backup lokal (${bytes.size / 1024} KB) tersimpan."
+                val file = container.backup.createBackupFile(BackupOptions(includePrivateChats = s.googleBackupIncludePrivate, password = backupPassword))
+                val kb = file.length() / 1024
+                withContext(Dispatchers.IO) { try { context.contentResolver.openOutputStream(uri)?.use { o -> file.inputStream().use { it.copyTo(o) } } ?: error("Lokasi tidak bisa ditulis") } finally { file.delete() } }
+                "Backup lokal ($kb KB) tersimpan."
             }.getOrElse { "Gagal backup: ${it.message}" }
         }
     }
     val localImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             statusMsg = runCatching {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("File kosong")
-                container.backup.restoreBackupBytes(bytes, backupPassword)
+                (context.contentResolver.openInputStream(uri) ?: error("File kosong")).use { container.backup.restore(it, backupPassword) }
             }.getOrElse { "Gagal pulihkan: ${it.message}" }
         }
     }
@@ -173,7 +175,7 @@ fun SettingsScreen(container: AppContainer, activity: Activity, onBack: () -> Un
             CollapsibleCategoryCard(
                 icon = Icons.Outlined.SmartToy,
                 title = "Agen, Alat & Sandbox Kode",
-                subtitle = "$policyLabel · Python Engine: ${if (pyEngineInstalled) "Terpasang" else "Fallback"}",
+                subtitle = "$policyLabel · Python: ${if (pyEngineInstalled) "terpasang" else "belum terpasang"}",
                 expanded = openCategory == "agent",
                 onToggle = { openCategory = if (openCategory == "agent") null else "agent" }
             ) {
@@ -186,15 +188,33 @@ fun SettingsScreen(container: AppContainer, activity: Activity, onBack: () -> Un
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 ToggleRow("Kalkulator Instan (BigDecimal)", "Hitung angka <5 ms tanpa VM", s.toolCalculator) { v -> container.settings.update { it.copy(toolCalculator = v) } }
                 ToggleRow("Sandbox JavaScript", "Olah JSON/CSV & logika", s.toolRunJs) { v -> container.settings.update { it.copy(toolRunJs = v) } }
-                ToggleRow("Sandbox Python", if (pyEngineInstalled) "Terhubung ke KAI Python Engine (CPython penuh)" else "Mode ringan bawaan (pasang KAI Python Engine untuk NumPy/Pandas)", s.toolRunPython) { v -> container.settings.update { it.copy(toolRunPython = v) } }
+                ToggleRow("Sandbox Python", if (pyEngineInstalled) "Terhubung ke KAI Python Engine (CPython penuh)" else "Tidak aktif: butuh aplikasi KAI Python Engine. Sementara itu AI memakai JavaScript.", s.toolRunPython) { v -> container.settings.update { it.copy(toolRunPython = v) } }
+                ToggleRow("Buat gambar di tengah chat", "AI boleh memakai model gambar penyedia aktif (berbayar per gambar, minta izin dulu)", s.toolImageGen) { v -> container.settings.update { it.copy(toolImageGen = v) } }
+                if (s.toolImageGen) {
+                    val imgModels by remember(activeProvider?.id) { container.models.observe(activeProvider?.id.orEmpty()) }.collectAsState(initial = emptyList())
+                    val gens = imgModels.filter { it.imageGen }
+                    if (gens.isEmpty()) Text("Penyedia aktif belum punya model gambar di daftarnya.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = s.imageModelId.isBlank(), onClick = { container.settings.update { it.copy(imageModelId = "") } }, label = { Text("Otomatis", fontSize = 12.sp) })
+                        gens.forEach { m -> FilterChip(selected = s.imageModelId == m.id, onClick = { container.settings.update { it.copy(imageModelId = m.id) } }, label = { Text(m.name, fontSize = 12.sp) }) }
+                    }
+                }
                 ToggleRow("Catatan Lokal & Memori AI", "Izinkan AI membuat & membaca catatan .md", s.toolNotesMemory) { v -> container.settings.update { it.copy(toolNotesMemory = v) } }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 ToggleRow("Judul Chat Otomatis (Auto-Title)", "Buat judul 3–6 kata setelah balasan pertama", s.autoTitle) { v -> container.settings.update { it.copy(autoTitle = v) } }
                 ToggleRow("Ringkasan Otomatis (Auto-Summary)", "Ringkas pesan lama saat melebihi anggaran konteks", s.autoSummary) { v -> container.settings.update { it.copy(autoSummary = v) } }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Text("Batas biaya per jawaban (mode Agent: 3x lipat)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0L to "Tanpa batas", 500L to "Rp500", 2_000L to "Rp2.000", 5_000L to "Rp5.000", 20_000L to "Rp20.000").forEach { (v, l) -> FilterChip(selected = s.agentCostCapRp == v, onClick = { container.settings.update { it.copy(agentCostCapRp = v) } }, label = { Text(l, fontSize = 12.sp) }) }
+                }
+                Text("Pemakaian alat per jawaban", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(6, 12, 25, 50).forEach { v -> FilterChip(selected = s.maxToolCalls == v, onClick = { container.settings.update { it.copy(maxToolCalls = v) } }, label = { Text("$v×", fontSize = 12.sp) }) }
+                }
                 Text("Batas Max Output Tokens (cegah 402 hold saldo)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Default", 2048 to "2K", 4096 to "4K", 8192 to "8K").forEach { (v, l) ->
+                    listOf(0 to "Default", 2048 to "2K", 4096 to "4K", 8192 to "8K", 16384 to "16K").forEach { (v, l) ->
                         FilterChip(selected = s.maxOutputTokens == v, onClick = { container.settings.update { it.copy(maxOutputTokens = v) } }, label = { Text(l, fontSize = 12.sp) })
                     }
                 }
@@ -224,12 +244,16 @@ fun SettingsScreen(container: AppContainer, activity: Activity, onBack: () -> Un
                 expanded = openCategory == "backup",
                 onToggle = { openCategory = if (openCategory == "backup") null else "backup" }
             ) {
-                Text("Mencadangkan Chat, Catatan Lokal, Ruang Kerja, Alur Kerja & Alat dalam satu arsip terenkripsi AES-256-GCM.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Mencadangkan chat beserta lampiran & hasil media, catatan, ruang kerja, alur kerja, alat, pemakaian, dan pengaturan. API key tidak ikut. Isi sandi agar arsip terenkripsi.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
-                    backupPassword, { backupPassword = it }, label = { Text("Sandi / PIN Enkripsi Backup (opsional)") },
+                    backupPassword, { backupPassword = it; if (rememberPassword) container.keys.backupPassword = it }, label = { Text("Sandi / PIN Enkripsi Backup (opsional)") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
+                ToggleRow("Ingat sandi untuk backup otomatis", if (rememberPassword && backupPassword.isNotBlank()) "Backup otomatis dienkripsi" else "Tanpa ini, backup otomatis tidak terenkripsi", rememberPassword) { on ->
+                    rememberPassword = on; container.keys.backupPassword = if (on) backupPassword else ""
+                }
+                ToggleRow("Sertakan Chat Privat", "Sebaiknya hanya bila backup memakai sandi", s.googleBackupIncludePrivate) { v -> container.settings.update { it.copy(googleBackupIncludePrivate = v) } }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { localExporter.launch(if (backupPassword.isNotBlank()) "kaitaz-backup.kzt" else "kaitaz-backup.zip") }, modifier = Modifier.weight(1f)) { Text("Ekspor Lokal") }
@@ -266,11 +290,11 @@ fun SettingsScreen(container: AppContainer, activity: Activity, onBack: () -> Un
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Button(enabled = !cloudBusy, onClick = {
                             cloudBusy = true; statusMsg = null
-                            scope.launch { statusMsg = runCatching { container.driveBackup.uploadNow(backupPassword) }.getOrElse { "Error: ${it.message}" }; cloudBusy = false }
+                            scope.launch { statusMsg = runCatching { container.driveBackup.uploadNow(backupPassword, activity) }.getOrElse { "Error: ${it.message}" }; cloudBusy = false }
                         }, modifier = Modifier.weight(1f)) { Text("Backup Sekarang") }
                         OutlinedButton(enabled = !cloudBusy, onClick = {
                             cloudBusy = true; statusMsg = null
-                            scope.launch { statusMsg = runCatching { container.driveBackup.restoreLatest(backupPassword) }.getOrElse { "Error: ${it.message}" }; cloudBusy = false }
+                            scope.launch { statusMsg = runCatching { container.driveBackup.restoreLatest(backupPassword, activity) }.getOrElse { "Error: ${it.message}" }; cloudBusy = false }
                         }, modifier = Modifier.weight(1f)) { Text("Pulihkan Drive") }
                     }
                 }
@@ -279,7 +303,7 @@ fun SettingsScreen(container: AppContainer, activity: Activity, onBack: () -> Un
 
             // 6. KATEGORI HALAMAN TERPISAH (Koneksi & Utilitas)
             CardBox {
-                NavRow(Icons.Outlined.Build, "Alat Kustom, MCP & Rahasia", "Kelola endpoint HTTP & secret") { onNavigate(Routes.TOOLS) }
+                NavRow(Icons.Outlined.Build, "Alat Buatan Sendiri, MCP & Rahasia", "JavaScript, HTTP, server MCP, dan token") { onNavigate(Routes.TOOLS) }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 NavRow(Icons.Outlined.Devices, "Akses Remote Companion & PWA", "Pairing 2 langkah, Device Scope, BYOK") { onNavigate(Routes.WEB) }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -558,83 +582,6 @@ fun ProvidersScreen(container: AppContainer, onBack: () -> Unit) {
 
 // ---------------- ALAT KUSTOM & RAHASIA ----------------
 
-@Composable
-fun ToolsScreen(container: AppContainer, onBack: () -> Unit) {
-    val tools by container.toolStore.tools.collectAsState()
-    var showAdd by remember { mutableStateOf(false) }
-    var secName by remember { mutableStateOf("") }
-    var secVal by remember { mutableStateOf("") }
-    var secrets by remember { mutableStateOf(container.keys.secretNames()) }
-
-    BackScaffold(
-        "Alat Kustom & Rahasia", onBack,
-        floatingActionButton = { FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Outlined.Add, "Tambah alat") } }
-    ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionLabel("Alat HTTP / Webhook Kustom (${tools.size})")
-            if (tools.isEmpty()) Text("Tambahkan alat HTTP untuk menghubungkan KAI Taz ke API lokal (n8n/Home Assistant) atau publik.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            tools.forEach { d ->
-                CardBox {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("${d.name} (${d.method})", fontWeight = FontWeight.SemiBold)
-                            Text(d.url, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(d.enabled, { container.toolStore.save(d.copy(enabled = it)) })
-                        IconButton(onClick = { container.toolStore.delete(d.id) }) { Icon(Icons.Outlined.Delete, "Hapus") }
-                    }
-                }
-            }
-            SectionLabel("Penyimpanan Rahasia (app.secret)")
-            CardBox {
-                OutlinedTextField(secName, { secName = it.uppercase().replace(" ", "_") }, label = { Text("NAMA_RAHASIA (mis. TAVILY_API_KEY)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(secVal, { secVal = it }, label = { Text("Nilai Token / Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                Button(enabled = secName.isNotBlank() && secVal.isNotBlank(), onClick = {
-                    container.keys.setSecret(secName, secVal); secName = ""; secVal = ""; secrets = container.keys.secretNames()
-                }) { Text("Simpan Rahasia") }
-                if (secrets.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Tersimpan: ${secrets.joinToString()}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-    }
-
-    if (showAdd) {
-        var name by remember { mutableStateOf("api_lokal") }
-        var desc by remember { mutableStateOf("Panggil endpoint HTTP") }
-        var method by remember { mutableStateOf("GET") }
-        var url by remember { mutableStateOf("http://192.168.1.10:5678/webhook/test") }
-        var allowLan by remember { mutableStateOf(true) }
-        AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text("Alat HTTP Baru") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Nama (snake_case)") }, singleLine = true)
-                    OutlinedTextField(desc, { desc = it }, label = { Text("Deskripsi untuk AI") })
-                    OutlinedTextField(url, { url = it }, label = { Text("URL") }, singleLine = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("GET", "POST").forEach { m -> FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m) }) }
-                    }
-                    Row(Modifier.clickable { allowLan = !allowLan }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(allowLan, { allowLan = it }); Text("Izinkan LAN / Localhost")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    container.toolStore.save(ToolDef(container.toolStore.newId(), name.trim(), desc.trim(), "http", true, true, allowLan, url.trim(), method))
-                    showAdd = false
-                }) { Text("Simpan") }
-            },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
-        )
-    }
-}
-
 // ---------------- AKSES REMOTE COMPANION & DUAL-MODE PWA ----------------
 
 @Composable
@@ -669,6 +616,8 @@ fun WebAccessScreen(container: AppContainer, onBack: () -> Unit) {
                     addrs.forEach { a ->
                         Text("${a.label}: http://${a.host}:${container.web.access.port}", fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Buka salah satu alamat di Safari/Chrome lalu Tambahkan ke Layar Utama. Lewat http:// semua fitur companion jalan; mode offline dan penguncian API key butuh https://, misalnya dari Tailscale Serve.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 

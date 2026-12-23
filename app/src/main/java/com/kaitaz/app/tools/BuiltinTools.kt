@@ -1,6 +1,7 @@
 package com.kaitaz.app.tools
 
 import com.kaitaz.app.data.remote.WebSource
+import com.kaitaz.app.data.remote.await
 import com.kaitaz.app.data.secure.ApiKeyStore
 import com.kaitaz.app.domain.FileExtractor
 import kotlinx.coroutines.Dispatchers
@@ -44,12 +45,12 @@ object WebSearch {
         hits
     }
 
-    private fun searchTavily(query: String, count: Int, apiKey: String): List<SearchHit> {
+    private suspend fun searchTavily(query: String, count: Int, apiKey: String): List<SearchHit> {
         val body = """{"api_key":"$apiKey","query":${JsonPrimitive(query)},"max_results":$count}"""
         val req = Request.Builder().url("https://api.tavily.com/search").post(body.toRequestBody("application/json".toMediaType())).build()
-        return client.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) return emptyList()
-            val o = Json.parseToJsonElement(res.body?.string().orEmpty()) as? JsonObject ?: return emptyList()
+        return client.await(req) { res ->
+            if (!res.isSuccessful) throw java.io.IOException("Pencarian ditolak (HTTP ${res.code})")
+            val o = Json.parseToJsonElement(res.body?.string().orEmpty()) as? JsonObject ?: return@await emptyList()
             (o["results"] as? JsonArray).orEmpty().mapNotNull { el ->
                 val r = el as? JsonObject ?: return@mapNotNull null
                 val url = (r["url"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
@@ -58,11 +59,11 @@ object WebSearch {
         }
     }
 
-    private fun searchDdg(query: String, count: Int): List<SearchHit> {
+    private suspend fun searchDdg(query: String, count: Int): List<SearchHit> {
         val req = Request.Builder().url("https://html.duckduckgo.com/html/?q=${URLEncoder.encode(query, "UTF-8")}")
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36").get().build()
-        return client.newCall(req).execute().use { res ->
-            if (!res.isSuccessful) return emptyList()
+        return client.await(req) { res ->
+            if (!res.isSuccessful) throw java.io.IOException("Pencarian ditolak (HTTP ${res.code})")
             val html = res.body?.string().orEmpty()
             val links = Regex("""<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
             val snips = Regex("""<a[^>]*class="result__snippet"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(html).toList()
@@ -88,7 +89,7 @@ object ReadLink {
         NetGuard.checkUrl(url, allowLocal)
         cache[url]?.let { (ts, p) -> if (System.currentTimeMillis() - ts < 10 * 60_000L) return@withContext p }
         val req = Request.Builder().url(url).header("User-Agent", "KAI-Taz/1.0").get().build()
-        client.newCall(req).execute().use { res ->
+        client.await(req) { res ->
             if (!res.isSuccessful) error("HTTP ${res.code}")
             val ct = res.header("Content-Type").orEmpty().lowercase()
             val page = if (ct.contains("application/pdf") || url.lowercase().substringBefore('?').endsWith(".pdf")) {
@@ -110,6 +111,7 @@ object ReadLink {
 }
 
 object DateTimeTool {
+    fun today(): String = ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.forLanguageTag("id-ID")))
     fun now(zoneId: String?): String {
         val zone = runCatching { ZoneId.of(zoneId ?: "Asia/Jakarta") }.getOrElse { ZoneId.of("Asia/Jakarta") }
         return ZonedDateTime.now(zone).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy HH:mm:ss z", Locale.forLanguageTag("id-ID")))
@@ -124,11 +126,31 @@ object HttpTool {
         headers.forEach { (k, v) -> b.header(k, v) }
         val m = method.uppercase()
         b.method(m, if (m in setOf("POST", "PUT", "PATCH")) (body ?: "").toRequestBody("application/json; charset=utf-8".toMediaType()) else null)
-        client.newCall(b.build()).execute().use { res ->
+        client.await(b.build()) { res ->
             val txt = res.body?.string().orEmpty().take(maxChars)
             if (!res.isSuccessful) "HTTP ${res.code}: $txt" else txt
         }
     }
+    private val PH = Regex("\\{\\{\\s*([A-Za-z0-9_]+)\\s*\\}\\}")
+
+    /** Isi {{param}} di URL. Nilai di-encode, kecuali bila placeholder berdiri di awal (seluruh alamat diisi parameter). */
+    fun fillUrl(tpl: String, values: Map<String, String>): String = PH.replace(tpl) { m ->
+        val v = values[m.groupValues[1]].orEmpty()
+        if (m.range.first == 0) v else URLEncoder.encode(v, "UTF-8").replace("+", "%20")
+    }
+
+    /** Isi {{param}} di body. Untuk body JSON, nilai di-escape; placeholder tanpa kutip jadi literal JSON. */
+    fun fillBody(tpl: String, args: JsonObject): String {
+        val isJson = tpl.trimStart().let { it.startsWith("{") && !it.startsWith("{{") || it.startsWith("[") }
+        return PH.replace(tpl) { m ->
+            val el = args[m.groupValues[1]] ?: JsonPrimitive("")
+            val text = (el as? JsonPrimitive)?.contentOrNull ?: el.toString()
+            if (!isJson) return@replace text
+            val quotesBefore = Regex("(?<!\\\\)\"").findAll(tpl.substring(0, m.range.first)).count()
+            if (quotesBefore % 2 == 1) JsonPrimitive(text).toString().drop(1).dropLast(1) else el.toString()
+        }
+    }
+
     fun pick(jsonStr: String, path: String): String {
         var cur: JsonElement = runCatching { Json.parseToJsonElement(jsonStr) }.getOrNull() ?: return jsonStr
         for (part in path.split('.')) {

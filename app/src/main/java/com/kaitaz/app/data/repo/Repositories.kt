@@ -2,10 +2,14 @@ package com.kaitaz.app.data.repo
 
 import androidx.room.withTransaction
 import com.kaitaz.app.data.db.*
+import com.kaitaz.app.domain.*
 import com.kaitaz.app.data.remote.ApiClient
 import com.kaitaz.app.data.secure.ApiKeyStore
 import com.kaitaz.app.data.secure.PrivateCrypto
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -57,6 +61,8 @@ class ModelRepository(private val db: AppDatabase, private val api: ApiClient) {
     suspend fun getAll(providerId: String): List<ModelEntity> = db.models().getAll(providerId)
     suspend fun get(providerId: String, id: String): ModelEntity? = db.models().get(providerId, id)
     suspend fun save(m: ModelEntity) = db.models().upsert(m)
+    /** Dicatat otomatis saat penyedia menolak alat untuk model ini; bisa dinyalakan lagi di pengaturan model. */
+    suspend fun setTools(providerId: String, id: String, tools: Boolean) = db.models().setTools(providerId, id, tools)
 
     suspend fun addManualModel(
         providerId: String, id: String, name: String, inputPrice: Double, outputPrice: Double,
@@ -75,18 +81,20 @@ class ModelRepository(private val db: AppDatabase, private val api: ApiClient) {
     }
 
     suspend fun sync(p: ProviderEntity, key: String): Int {
-        val manualOverrides = db.models().getAll(p.id).filter { it.isPriceManual }.associateBy { it.id }
+        val manualOverrides = db.models().getAll(p.id).filter { it.isPriceManual || it.capsManual }.associateBy { it.id }
         val list = api.fetchModels(p.baseUrl, key, defaultCurrency = p.currency).map { d ->
-            val ov = manualOverrides[d.id]
+            val manual = manualOverrides[d.id]
+            val ov = manual?.takeIf { it.isPriceManual }
+            val caps = manual?.takeIf { it.capsManual }
             ModelEntity(
                 providerId = p.id, id = d.id, name = d.name, contextLength = d.contextLength,
-                vision = d.vision, tools = d.tools, reasoning = d.reasoning,
+                vision = caps?.vision ?: d.vision, tools = caps?.tools ?: d.tools, reasoning = caps?.reasoning ?: d.reasoning,
                 imageGen = d.imageGen, tts = d.tts, stt = d.stt, videoGen = d.videoGen, musicGen = d.musicGen,
                 inputPricePer1M = ov?.inputPricePer1M ?: d.inputPricePer1M,
                 outputPricePer1M = ov?.outputPricePer1M ?: d.outputPricePer1M,
                 cacheReadPricePer1M = ov?.cacheReadPricePer1M ?: d.cacheReadPricePer1M,
                 currency = ov?.currency ?: d.currency,
-                isPriceManual = ov != null
+                isPriceManual = ov != null, pricePerUnit = manual?.pricePerUnit ?: 0.0, capsManual = caps != null, mediaJson = d.mediaJson
             )
         }
         if (list.isNotEmpty()) {
@@ -116,7 +124,11 @@ class WorkspaceRepository(private val db: AppDatabase) {
     suspend fun getAll(): List<WorkspaceEntity> = db.workspaces().getAll()
     suspend fun get(id: String): WorkspaceEntity? = db.workspaces().get(id)
     suspend fun save(w: WorkspaceEntity) = db.workspaces().upsert(w.copy(updatedAt = System.currentTimeMillis()))
-    suspend fun delete(id: String) = db.workspaces().delete(id)
+    suspend fun touch(id: String) { get(id)?.let { save(it) } }
+    /** Chat & catatan tidak ikut terhapus, hanya dilepas dari proyek. */
+    suspend fun delete(id: String) = db.withTransaction {
+        db.conversations().detachWorkspace(id); db.notes().detachWorkspace(id); db.memories().deleteForWorkspace(id); db.workspaces().delete(id)
+    }
     fun newId(): String = "ws_" + UUID.randomUUID().toString().take(8)
 }
 
@@ -128,12 +140,54 @@ class NoteRepository(private val db: AppDatabase) {
     suspend fun findByTitle(title: String): NoteEntity? = db.notes().findByTitle(title)
     suspend fun search(q: String): List<NoteEntity> = db.notes().search(q)
     suspend fun getAll(): List<NoteEntity> = db.notes().getAll()
-    suspend fun save(n: NoteEntity) = db.notes().upsert(n.copy(updatedAt = System.currentTimeMillis()))
-    suspend fun delete(id: String) = db.notes().delete(id)
+    private val _lastDeleted = MutableStateFlow<NoteEntity?>(null)
+    /** Catatan yang baru dihapus, untuk tombol Urungkan. */
+    val lastDeleted: StateFlow<NoteEntity?> = _lastDeleted.asStateFlow()
+
+    /** Simpan catatan. Isi lama disimpan ke riwayat; editan pengguna beruntun (< 5 menit) digabung jadi satu versi. */
+    suspend fun save(n: NoteEntity, source: String = "user") = db.withTransaction {
+        val old = db.notes().get(n.id)
+        if (old != null && (old.content != n.content || old.title != n.title)) {
+            val last = db.notes().latestVersion(n.id)
+            val merge = source == "user" && last != null && last.source == "user" && System.currentTimeMillis() - last.createdAt < 5 * 60_000L
+            if (!merge) { db.notes().addVersion(NoteVersionEntity(noteId = n.id, title = old.title, content = old.content, source = source)); db.notes().trimVersions(n.id) }
+        }
+        db.notes().upsert(n.copy(updatedAt = System.currentTimeMillis()))
+    }
+    fun observeVersions(id: String): Flow<List<NoteVersionEntity>> = db.notes().observeVersions(id)
+    suspend fun restoreVersion(v: NoteVersionEntity) {
+        val n = db.notes().get(v.noteId) ?: return
+        save(n.copy(title = v.title, content = v.content), "restore")
+    }
+    /** Kembalikan ke versi terakhir sebelum diubah AI. */
+    suspend fun undoAiEdit(noteId: String): Boolean {
+        val v = db.notes().latestVersion(noteId)?.takeIf { it.source == "ai" } ?: return false
+        val n = db.notes().get(noteId) ?: return false
+        db.withTransaction { db.notes().upsert(n.copy(title = v.title, content = v.content, updatedAt = System.currentTimeMillis())); db.notes().deleteVersion(v.id) }
+        return true
+    }
+    suspend fun delete(id: String) { _lastDeleted.value = db.notes().get(id); db.notes().delete(id) }
+    suspend fun undoDelete() { _lastDeleted.value?.let { db.notes().upsert(it) }; _lastDeleted.value = null }
+    fun dismissDeleted() { _lastDeleted.value = null }
+
     suspend fun getAllMemories(): List<MemoryEntity> = db.memories().getAll()
-    suspend fun saveMemory(key: String, value: String, wsId: String? = null) =
-        db.memories().upsert(MemoryEntity(key.trim(), value.trim(), wsId, System.currentTimeMillis()))
-    suspend fun deleteMemory(key: String) = db.memories().delete(key)
+    /** Memori umum + memori proyek ini saja. */
+    suspend fun memoriesFor(wsId: String?): List<MemoryEntity> = db.memories().getRelevant(wsId.orEmpty())
+    /** Fakta dengan kunci yang sama (atau ditulis sedikit berbeda) digantikan; nilai lamanya bisa dikembalikan. Mengembalikan entri yang digantikan. */
+    suspend fun saveMemory(key: String, value: String, wsId: String? = null, core: Boolean? = null): MemoryEntity? = db.withTransaction {
+        val ws = wsId.orEmpty(); val k = key.trim(); val v = value.trim()
+        val old = db.memories().getRelevant(ws).firstOrNull { it.workspaceId == ws && MemoryRules.sameKey(it.key, k) }
+        val changed = old != null && old.value != v
+        db.memories().upsert(MemoryEntity(old?.key ?: k, v, ws, System.currentTimeMillis(), core ?: old?.core ?: (ws.isEmpty() && MemoryRules.coreByDefault(k)), if (changed) old?.value else old?.previous))
+        old.takeIf { changed }
+    }
+    suspend fun restoreMemory(m: MemoryEntity) { val p = m.previous ?: return; db.memories().upsert(m.copy(value = p, previous = null, updatedAt = System.currentTimeMillis())) }
+    suspend fun setMemoryCore(m: MemoryEntity, core: Boolean) = db.memories().upsert(m.copy(core = core))
+    /** Fakta inti + maksimal [limit] fakta lain yang cocok dengan [query]. Kedua: jumlah fakta yang tidak ikut. */
+    suspend fun memoriesForQuery(wsId: String?, query: String, limit: Int = 10): Pair<List<MemoryEntity>, Int> = MemoryRules.pick(memoriesFor(wsId), query, limit).let { it to memoriesFor(wsId).size - it.size }
+    /** Pencarian catatan: urutan kata bebas, imbuhan diabaikan, judul & tag lebih berbobot. */
+    suspend fun searchRanked(q: String, limit: Int = 20): List<NoteEntity> { val all = getAll(); val by = all.associateBy { it.id }; return LocalSearch.rank(q, all.map { LocalSearch.Doc(it.id, it.title + " " + it.tags, it.content) }, limit).mapNotNull { by[it.id] } }
+    suspend fun deleteMemory(key: String, wsId: String = "") = db.memories().delete(key, wsId)
     fun newId(): String = "note_" + UUID.randomUUID().toString().take(8)
 }
 
@@ -146,9 +200,9 @@ class ChatRepository(private val db: AppDatabase, private val crypto: PrivateCry
     private fun unsealConv(c: ConversationEntity) =
         if (!c.isPrivate) c else c.copy(title = crypto.unseal(c.title), summary = c.summary?.let { crypto.unseal(it) })
     private fun sealMsg(m: MessageEntity, priv: Boolean) =
-        if (!priv) m else m.copy(content = crypto.seal(m.content), reasoning = m.reasoning?.let { crypto.seal(it) }, toolTraceJson = m.toolTraceJson?.let { crypto.seal(it) })
+        if (!priv) m else m.copy(content = crypto.seal(m.content), reasoning = m.reasoning?.let { crypto.seal(it) }, toolTraceJson = m.toolTraceJson?.let { crypto.seal(it) }, artifactsJson = m.artifactsJson?.let { crypto.seal(it) }, sourcesJson = m.sourcesJson?.let { crypto.seal(it) })
     private fun unsealMsg(m: MessageEntity) =
-        m.copy(content = crypto.unseal(m.content), reasoning = m.reasoning?.let { crypto.unseal(it) }, toolTraceJson = m.toolTraceJson?.let { crypto.unseal(it) })
+        m.copy(content = crypto.unseal(m.content), reasoning = m.reasoning?.let { crypto.unseal(it) }, toolTraceJson = m.toolTraceJson?.let { crypto.unseal(it) }, artifactsJson = m.artifactsJson?.let { crypto.unseal(it) }, sourcesJson = m.sourcesJson?.let { crypto.unseal(it) })
     private fun sealAtt(a: AttachmentEntity, priv: Boolean) =
         if (!priv) a else a.copy(extractedText = a.extractedText?.let { crypto.seal(it) })
     private fun unsealAtt(a: AttachmentEntity) =
@@ -196,6 +250,10 @@ class ChatRepository(private val db: AppDatabase, private val crypto: PrivateCry
         db.messages().upsert(sealMsg(m, priv))
     }
 
+    suspend fun getMessage(id: String): MessageEntity? = db.messages().get(id)?.let { unsealMsg(it) }
+    suspend fun markInterrupted(): Int = db.messages().markInterrupted()
+    fun observeByWorkspace(wsId: String): Flow<List<ConversationEntity>> = db.conversations().observeByWorkspace(wsId)
+    suspend fun usageSince(since: Long): List<UsageLogEntity> = db.usage().getSince(since)
     suspend fun deleteMessage(id: String) = db.messages().delete(id)
     suspend fun deleteMessagesAfter(convId: String, afterCreatedAt: Long) = db.messages().deleteAfter(convId, afterCreatedAt)
     suspend fun setBookmark(id: String, b: Boolean) = db.messages().setBookmark(id, b)

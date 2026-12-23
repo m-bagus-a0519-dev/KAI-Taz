@@ -34,7 +34,7 @@ fun WorkspacesScreen(container: AppContainer, onBack: () -> Unit, onOpenWorkspac
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Setiap Ruang Kerja memiliki System Prompt dan Catatan Lokal terikat untuk menjaga fokus proyek.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Setiap ruang kerja punya instruksi, model bawaan, dokumen acuan, catatan, memori, dan chat sendiri.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (list.isEmpty()) Text("Belum ada Ruang Kerja. Ketuk + untuk membuat proyek baru.", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list, key = { it.id }) { ws ->

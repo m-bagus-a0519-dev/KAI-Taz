@@ -1,0 +1,5 @@
+Library pihak ketiga yang dibundel (semua berlisensi MIT):
+- Chart.js 4.6.3 — https://www.chartjs.org — (c) Chart.js Contributors
+- Mermaid 12.4.1 — https://mermaid.js.org — (c) Knut Sveidqvist
+- decimal.js 10.6.0 — https://github.com/MikeMcl/decimal.js — (c) Michael Mclaughlin
+Teks lisensi lengkap tersedia di repositori masing-masing.

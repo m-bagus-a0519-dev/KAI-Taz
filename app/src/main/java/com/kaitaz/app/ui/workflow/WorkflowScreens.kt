@@ -2,6 +2,7 @@ package com.kaitaz.app.ui.workflow
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -98,7 +99,7 @@ fun WorkflowHubScreen(
                     1 -> {
                         val exact = remember { container.wfScheduler.canExact() }
                         val battery = remember { container.wfScheduler.batteryUnrestricted() }
-                        val monthCost = remember(runs) { container.workflows.scheduledCostSince(WfScheduler.monthStart()) }
+                        val monthCost = remember(runs) { container.workflows.scheduledCostThisMonth() }
                         CardBox {
                             Text("Kesehatan Jadwal Bulan Ini", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             Text("Biaya: ${Cost.format(monthCost)} / ${Cost.format(settings.scheduleMonthlyBudgetRp)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -197,12 +198,8 @@ fun WorkflowHubScreen(
                     busy = true; err = null
                     scope.launch {
                         try {
-                            val tools = container.tools.enabledTools().joinToString { it.name }
-                            val raw = container.engine.draftWorkflow(req.trim(), null, tools)
-                            val obj = WorkflowRunner.extractJson(raw)?.let { WfJson.parseOrNull(it) as? JsonObject }
-                            val wf = obj?.let { WfJson.decode(it) { container.workflows.newId() } }
-                            if (wf == null || wf.nodes.isEmpty()) err = "Format AI belum valid. Coba perjelas permintaan."
-                            else { container.workflows.save(wf); showAiDialog = false; onEdit(wf.id) }
+                            val (wf, _) = container.engine.draftWorkflowChecked(req.trim(), container.tools.enabledTools().map { it.name }.toSet())
+                            container.workflows.save(wf); showAiDialog = false; onEdit(wf.id)
                         } catch (e: Exception) { err = e.message } finally { busy = false }
                     }
                 }) { Text("Buat") }
@@ -254,6 +251,12 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
     val wfNow = buildWf()
     val levels = remember(nodes.toList()) { WfGraph.levels(wfNow) }
 
+    fun load(w: Workflow) {
+        name = w.name; desc = w.description; inputs.clear(); inputs.addAll(w.inputs); nodes.clear(); nodes.addAll(w.nodes)
+        budget = w.budget.toString(); parallel = w.maxParallel; schedule = w.schedule; exposeAsTool = w.exposeAsTool; toolName = w.toolName; toolDesc = w.toolDescription; toolConfirm = w.toolConfirm
+    }
+    var showChange by remember { mutableStateOf(false) }
+
     fun save(): Boolean {
         val w = buildWf()
         val errs = WfGraph.validate(w, toolNames.toSet())
@@ -263,13 +266,24 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
         return true
     }
 
+    val original = remember { mutableStateOf(initial.copy(updatedAt = 0)) }
+    var askLeave by remember { mutableStateOf(false) }
+    fun leave() { if (buildWf().copy(updatedAt = 0) != original.value && (id != "new" || nodes.size > 1)) askLeave = true else onBack() }
+    BackHandler { leave() }
+    if (askLeave) AlertDialog(
+        onDismissRequest = { askLeave = false }, title = { Text("Simpan perubahan?") },
+        confirmButton = { TextButton(onClick = { askLeave = false; if (save()) onBack() }) { Text("Simpan") } },
+        dismissButton = { Row { TextButton(onClick = onBack) { Text("Buang") }; TextButton(onClick = { askLeave = false }) { Text("Batal") } } }
+    )
+
     BackScaffold(
-        "Workflow Studio", onBack,
+        "Workflow Studio", { leave() },
         actions = {
             if (store.hasSnapshot(initial.id)) {
                 IconButton(onClick = {
                     store.undoSnapshot(initial.id)?.let { prev ->
-                        name = prev.name; desc = prev.description; inputs.clear(); inputs.addAll(prev.inputs); nodes.clear(); nodes.addAll(prev.nodes)
+                        load(prev)
+                        runCatching { container.wfScheduler.reschedule(prev) }
                         notice = "Versi sebelumnya dipulihkan (Undo)."
                     }
                 }) { Icon(Icons.Outlined.Undo, "Undo versi") }
@@ -297,7 +311,8 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(onClick = { if (save()) onRun(initial.id) }) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Jalankan") }
+                            Button(onClick = { if (save()) { original.value = buildWf().copy(updatedAt = 0); onRun(initial.id) } }) { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Jalankan") }
+                            OutlinedButton(onClick = { showChange = true }) { Text("Ubah dengan AI") }
                             OutlinedButton(onClick = { showDiagram = !showDiagram }) { Text(if (showDiagram) "Daftar" else "Diagram") }
                             Box {
                                 OutlinedButton(onClick = { addNodeMenu = true }) { Text("+ Langkah") }
@@ -311,7 +326,7 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
                         if (showDiagram) {
                             DiagramWebBlock("mermaid", WfGraph.mermaid(wfNow))
                         } else {
-                            val byLv = levels.orEmpty()
+                            val byLv = levels.orEmpty(); val inLoop = nodes.filter { it.type == "loop" }.flatMap { l -> WfGraph.bodiesOf(l).map { it to l.title.ifBlank { l.id } } }.toMap()
                             nodes.forEachIndexed { idx, n ->
                                 val lv = byLv[n.id]
                                 val isParallel = lv != null && byLv.values.count { it == lv } > 1
@@ -324,6 +339,9 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
                                             Text("{{${n.id}}}", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Text(n.title.ifBlank { n.id }, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                        inLoop[n.id]?.let { Text("Diulang untuk tiap item oleh $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        if (n.type == "loop") Text(WfGraph.bodiesOf(n).size.let { "$it langkah per item" } + n.i("concurrency", 1).let { if (it > 1) ", $it item sekaligus" else "" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (n.type == "agent") Text(n.list("tools").size.let { if (it == 0) "Tanpa alat" else "$it alat" } + n.i("budget", 0).let { if (it > 0) ", maks ${Cost.format(it.toLong())}" else "" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -333,19 +351,26 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
                         OutlinedTextField(desc, { desc = it }, label = { Text("Deskripsi Alur") }, modifier = Modifier.fillMaxWidth())
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SectionLabel("Masukan (Teks / File / Gambar)", Modifier.weight(1f))
-                            TextButton(onClick = { inputs.add(WfInput("input_${inputs.size + 1}", "Masukan baru")) }) { Text("+ Tambah") }
+                            TextButton(onClick = { inputs.add(WfInput(generateSequence(1) { it + 1 }.map { "masukan_$it" }.first { c -> inputs.none { it.name == c } }, "Masukan baru")) }) { Text("+ Tambah") }
                         }
                         inputs.forEachIndexed { i, inp ->
                             CardBox {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("{{${inp.name}}} · ${inp.type}", fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    var draft by remember(inp.name) { mutableStateOf(inp.name) }
+                                    OutlinedTextField(draft, { v ->
+                                        draft = v; val s = WfGraph.slug(v)
+                                        if (v.isNotBlank() && inputs.none { it.name == s } && nodes.none { it.id == s }) { val old = inp.name; inputs[i] = inp.copy(name = s); val r = WfGraph.rename(nodes.toList(), old, s); nodes.clear(); nodes.addAll(r) }
+                                    }, label = { Text("Nama, dipanggil {{${inp.name}}}") }, singleLine = true, modifier = Modifier.weight(1f))
                                     IconButton(onClick = { inputs.removeAt(i) }, Modifier.size(30.dp)) { Icon(Icons.Outlined.Delete, "Hapus", Modifier.size(16.dp)) }
                                 }
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     listOf("text", "longtext", "number", "file", "image").forEach { t ->
-                                        FilterChip(selected = inp.type == t, onClick = { inputs[i] = inp.copy(type = t) }, label = { Text(t, fontSize = 11.sp) })
+                                        FilterChip(selected = inp.type == t, onClick = { inputs[i] = inp.copy(type = t) }, label = { Text(when (t) { "text" -> "teks"; "longtext" -> "teks panjang"; "number" -> "angka"; "image" -> "gambar"; else -> t }, fontSize = 11.sp) })
                                     }
                                 }
+                                OutlinedTextField(inp.label, { inputs[i] = inp.copy(label = it) }, label = { Text("Label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                if (inp.type != "file" && inp.type != "image") OutlinedTextField(inp.default, { inputs[i] = inp.copy(default = it) }, label = { Text("Isian bawaan") }, modifier = Modifier.fillMaxWidth())
+                                CheckRow("Wajib diisi", inp.required) { inputs[i] = inp.copy(required = it) }
                             }
                         }
                         SectionLabel("Integrasi Chat (Opt-in)")
@@ -376,30 +401,7 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
                         }
                     }
                     else -> {
-                        CardBox {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Jalankan Otomatis Sesuai Jadwal", fontWeight = FontWeight.Medium)
-                                    Text(if (schedule.enabled) WfTime.describe(schedule) else "Mati", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Switch(schedule.enabled, { schedule = schedule.copy(enabled = it) })
-                            }
-                            if (schedule.enabled) {
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("daily" to "Harian", "weekly" to "Mingguan", "interval" to "Tiap N Jam").forEach { (k, l) ->
-                                        FilterChip(selected = schedule.kind == k, onClick = { schedule = schedule.copy(kind = k) }, label = { Text(l) })
-                                    }
-                                }
-                                OutlinedTextField(schedule.time, { schedule = schedule.copy(time = it.take(5)) }, label = { Text("Jam (HH:MM WIB)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                Row(Modifier.clickable { schedule = schedule.copy(toNote = !schedule.toNote) }, verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(schedule.toNote, { schedule = schedule.copy(toNote = it) }); Text("Simpan hasil ke Catatan Lokal")
-                                }
-                                Row(Modifier.clickable { schedule = schedule.copy(notify = !schedule.notify) }, verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(schedule.notify, { schedule = schedule.copy(notify = it) }); Text("Kirim notifikasi hasil")
-                                }
-                            }
-                        }
+                        CardBox { ScheduleEditor(container, inputs.toList(), schedule) { schedule = it } }
                     }
                 }
                 Spacer(Modifier.height(28.dp))
@@ -407,94 +409,23 @@ fun WorkflowEditScreen(container: AppContainer, id: String, onBack: () -> Unit, 
         }
     }
 
+    if (showChange) ChangeWithAiDialog(container, wfNow, toolNames.toSet(), onClose = { showChange = false }) { w -> load(w); errors = emptyList(); showChange = false; notice = "Perubahan diterapkan. Ketuk Simpan untuk menyimpannya." }
+
     editingNodeIdx?.let { idx ->
         val existingNode = if (idx >= 0) nodes.getOrNull(idx) else null
         NodeEditorDialog(
             container = container, wf = wfNow,
-            node = existingNode ?: WfNode("${newNodeType}_${nodes.size + 1}", newNodeType, WfNodeTypes.label(newNodeType)),
+            node = existingNode ?: WfNode(generateSequence(1) { it + 1 }.map { if (it == 1) newNodeType else "${newNodeType}_$it" }.first { c -> nodes.none { it.id == c } && inputs.none { it.name == c } }, newNodeType, WfNodeTypes.label(newNodeType)),
+            isNew = existingNode == null,
             toolNames = toolNames,
             onDismiss = { editingNodeIdx = null },
             onDelete = { if (idx >= 0) nodes.removeAt(idx); editingNodeIdx = null },
-            onSave = { updated -> if (idx >= 0) nodes[idx] = updated else nodes.add(updated); editingNodeIdx = null }
+            onSave = { updated ->
+                if (idx >= 0) { val old = nodes[idx].id; nodes[idx] = updated.copy(id = old); val renamed = WfGraph.rename(nodes.toList(), old, updated.id); nodes.clear(); nodes.addAll(renamed) } else nodes.add(updated)
+                editingNodeIdx = null
+            }
         )
     }
-}
-
-@Composable
-private fun NodeEditorDialog(
-    container: AppContainer, wf: Workflow, node: WfNode, toolNames: List<String>,
-    onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (WfNode) -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    var id by remember { mutableStateOf(node.id) }
-    var title by remember { mutableStateOf(node.title) }
-    var primaryField by remember {
-        mutableStateOf(when (node.type) {
-            "ai" -> node.s("prompt"); "tool" -> node.s("args").ifBlank { "{}" }; "code" -> node.s("code")
-            "if" -> node.s("condition"); "ask" -> node.s("message"); "note" -> node.s("content")
-            "http" -> node.s("url"); "delay" -> node.i("seconds", 2).toString(); else -> node.s("template")
-        })
-    }
-    var selectedTool by remember { mutableStateOf(node.s("tool").ifBlank { toolNames.firstOrNull().orEmpty() }) }
-    var dryResult by remember { mutableStateOf<String?>(null) }
-    var dryBusy by remember { mutableStateOf(false) }
-
-    val availableVars = remember(wf) {
-        wf.inputs.map { it.name } + wf.nodes.map { it.id }.filter { it != node.id } + listOf("hari_ini", "tanggal", "waktu")
-    }
-
-    fun buildNode(): WfNode {
-        val map = node.config.toMutableMap()
-        when (node.type) {
-            "ai" -> map["prompt"] = JsonPrimitive(primaryField)
-            "tool" -> { map["tool"] = JsonPrimitive(selectedTool); map["args"] = JsonPrimitive(primaryField) }
-            "code" -> map["code"] = JsonPrimitive(primaryField)
-            "if" -> map["condition"] = JsonPrimitive(primaryField)
-            "ask" -> map["message"] = JsonPrimitive(primaryField)
-            "note" -> map["content"] = JsonPrimitive(primaryField)
-            "http" -> map["url"] = JsonPrimitive(primaryField)
-            "delay" -> map["seconds"] = JsonPrimitive(primaryField.toIntOrNull() ?: 2)
-            else -> map["template"] = JsonPrimitive(primaryField)
-        }
-        return node.copy(id = WfGraph.slug(id), title = title.trim(), config = JsonObject(map))
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit Langkah: ${WfNodeTypes.label(node.type)}") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(id, { id = it }, label = { Text("ID") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(title, { title = it }, label = { Text("Judul") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                if (node.type == "tool") {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        toolNames.forEach { t -> FilterChip(selected = selectedTool == t, onClick = { selectedTool = t }, label = { Text(t, fontSize = 11.5.sp) }) }
-                    }
-                }
-                // Pemilih Variabel Instan (+ {{...}})
-                Text("Sisip variabel cepat:", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    availableVars.forEach { v ->
-                        SuggestionChip(onClick = { primaryField += "{{$v}}" }, label = { Text("+$v", fontSize = 11.sp, fontFamily = FontFamily.Monospace) })
-                    }
-                }
-                OutlinedTextField(primaryField, { primaryField = it }, label = { Text("Isi / Prompt / Kode") }, minLines = 4, modifier = Modifier.fillMaxWidth())
-                // Tombol Tes Langkah (Dry-Run)
-                OutlinedButton(enabled = !dryBusy, onClick = {
-                    dryBusy = true; dryResult = null
-                    scope.launch {
-                        dryResult = runCatching { container.wfRunner.testNode(wf, buildNode(), wf.inputs.associate { it.name to it.default.ifBlank { "contoh" } }) }.getOrElse { "Error: ${it.message}" }
-                        dryBusy = false
-                    }
-                }) { Text(if (dryBusy) "Menguji…" else "▷ Tes Langkah (Dry-Run)") }
-                dryResult?.let { Text(it.take(400), fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(buildNode()) }) { Text("Simpan") } },
-        dismissButton = { Row { TextButton(onClick = onDelete) { Text("Hapus", color = MaterialTheme.colorScheme.error) }; TextButton(onClick = onDismiss) { Text("Batal") } } }
-    )
 }
 
 // ---------------- 3. WORKFLOW RUN SCREEN (3 FASE + STICKY ACTION BAR) ----------------
@@ -521,11 +452,27 @@ fun WorkflowRunScreen(container: AppContainer, wfId: String, runIdArg: String, o
                 val att = container.files.extract(uri)
                 values.value = values.value + (t.name to if (att.kind == "image") "img_file://${att.localPath}" else att.text.orEmpty())
                 fileLabels.value = fileLabels.value + (t.name to att.fileName)
-            }
+            }.onFailure { statusMsg = it.message }
         }
     }
 
-    BackScaffold(wf?.name ?: run?.workflowName ?: "Jalankan Alur", onBack) { pad ->
+    // Kiriman dari app lain langsung mengisi masukan yang cocok.
+    LaunchedEffect(Unit) {
+        val (id, p) = container.shareToFlow.value ?: return@LaunchedEffect
+        if (id != wfId || wf == null) return@LaunchedEffect
+        container.shareToFlow.value = null
+        val uri = p.uris.firstOrNull()
+        if (uri == null) WfGraph.shareInput(wf, false, false)?.let { t -> values.value = values.value + (t.name to p.raw.orEmpty()) }
+        else runCatching {
+            val att = container.files.extract(uri); val t = WfGraph.shareInput(wf, true, att.kind == "image") ?: error("Alur ini tidak menerima file")
+            values.value = values.value + (t.name to if (att.kind == "image") "img_file://${att.localPath}" else att.text.orEmpty()); fileLabels.value = fileLabels.value + (t.name to att.fileName)
+        }.onFailure { statusMsg = it.message }
+    }
+
+    val context = LocalContext.current
+    BackScaffold(wf?.name ?: run?.workflowName ?: "Jalankan Alur", onBack, actions = {
+        if (wf != null) IconButton(onClick = { if (!FlowShortcut.pin(context, wf)) statusMsg = "Layar utama HP ini tidak mendukung pintasan." }) { Icon(Icons.Outlined.AddToHomeScreen, "Pasang di layar utama") }
+    }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (run == null) {
                 if (wf == null) { Text("Alur tidak ditemukan."); return@Column }
@@ -545,7 +492,10 @@ fun WorkflowRunScreen(container: AppContainer, wfId: String, runIdArg: String, o
                         OutlinedTextField(values.value[inp.name].orEmpty(), { values.value = values.value + (inp.name to it) }, label = { Text(inp.label.ifBlank { inp.name }) }, minLines = if (inp.type == "longtext") 4 else 1, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                Button(onClick = { runId = container.wfRunner.start(wf, values.value) }, modifier = Modifier.fillMaxWidth()) {
+                val missing = wf.inputs.filter { it.required && values.value[it.name].isNullOrBlank() && it.default.isBlank() }
+                if (missing.isNotEmpty()) Text("Isi dulu: ${missing.joinToString { it.label.ifBlank { it.name } }}", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
+                statusMsg?.let { Text(it, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error) }
+                Button(enabled = missing.isEmpty(), onClick = { statusMsg = null; runId = container.wfRunner.start(wf, values.value) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Jalankan Alur (Maks ${Cost.format(wf.budget)})")
                 }
             } else {
@@ -572,15 +522,27 @@ fun WorkflowRunScreen(container: AppContainer, wfId: String, runIdArg: String, o
                         }
                     }
                 }
-                run.order.forEach { nid ->
+                val inner = remember(wf) { wf?.let { WfGraph.loopBodies(it) }.orEmpty() }
+                run.order.filter { it !in inner }.forEach { nid ->
                     val nr = run.nodes[nid] ?: return@forEach
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text("${statusIcon(nr.status)} ${run.titles[nid] ?: nid} · ${nr.ms} ms", fontWeight = FontWeight.Medium, fontSize = 13.5.sp)
+                        var open by remember(nid) { mutableStateOf(false) }
+                        Column(Modifier.clickable(enabled = nr.output.isNotBlank()) { open = !open }.padding(10.dp)) {
+                            Text("${statusIcon(nr.status)} ${run.titles[nid] ?: nid}" + (if (nr.ms > 0) " · ${"%.1f".format(nr.ms / 1000.0)} dtk" else "") + (nr.progress?.let { " · $it" } ?: ""), fontWeight = FontWeight.Medium, fontSize = 13.5.sp)
+                            if (nr.output.isNotBlank()) Text(if (open) nr.output.take(6000) else nr.output.take(120).replace('\n', ' '), fontSize = 12.sp, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             nr.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                            nr.items.forEach { x ->
+                                var openItem by remember { mutableStateOf(false) }
+                                Column(Modifier.fillMaxWidth().clickable(enabled = x.output.isNotBlank()) { openItem = !openItem }.padding(start = 10.dp, top = 6.dp, bottom = 2.dp)) {
+                                    Text("${statusIcon(x.status)} ${x.item.replace('\n', ' ').take(70)}" + if (x.note.isNotBlank()) " · ${x.note}" else "", fontSize = 13.sp)
+                                    x.error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                                    if (openItem) Text(x.output.take(4000), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                 }
+                run.error?.takeIf { run.finished }?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
                 run.result?.takeIf { run.finished }?.let { res ->
                     SectionLabel("Hasil Akhir")
                     CardBox { MarkdownText(res) }
@@ -591,11 +553,11 @@ fun WorkflowRunScreen(container: AppContainer, wfId: String, runIdArg: String, o
                         Button(onClick = { scope.launch { val cid = container.wfRunner.sendToChat(run); onOpenChat(cid) } }) { Text("Buka di Chat") }
                         OutlinedButton(onClick = {
                             scope.launch {
-                                container.notes.save(NoteEntity(container.notes.newId(), "${run.workflowName} - Hasil", run.result.orEmpty(), pinnedToContext = true))
+                                container.notes.save(NoteEntity(container.notes.newId(), "${run.workflowName} - Hasil", run.result.orEmpty(), pinnedToContext = false))
                                 statusMsg = "Disimpan ke Catatan Lokal!"
                             }
                         }) { Text("Simpan Catatan") }
-                        if (run.status != "done" && wf != null) OutlinedButton(onClick = { runId = container.wfRunner.start(wf, run.inputs, resumeFrom = run) }) { Text("Ulangi yang Gagal") }
+                        if ((run.status != "done" || run.failedItems > 0) && wf != null) OutlinedButton(onClick = { runId = container.wfRunner.start(wf, run.inputs, resumeFrom = run) }) { Text(if (run.failedItems > 0) "Ulangi ${run.failedItems} yang gagal" else "Ulangi yang gagal") }
                     }
                 }
             }

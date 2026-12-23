@@ -7,9 +7,12 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.javascriptengine.EvaluationFailedException
+import androidx.javascriptengine.EvaluationResultSizeLimitExceededException
 import androidx.javascriptengine.IsolateStartupParameters
 import androidx.javascriptengine.JavaScriptIsolate
 import androidx.javascriptengine.JavaScriptSandbox
+import androidx.javascriptengine.MemoryLimitExceededException
 import com.kaitaz.app.domain.JsWrapper
 import com.kaitaz.app.tools.NetGuard
 import kotlinx.coroutines.*
@@ -56,32 +59,58 @@ class JsSandbox(private val context: Context) {
     }
 
     private class Exec(val raw: String?, val error: String?, val ms: Long, val dead: Boolean = false)
+    private val decimalJs: String by lazy { runCatching { context.assets.open("sandbox/decimal.js").bufferedReader().use { it.readText() } }.getOrDefault("") }
+    private var idleClose: Job? = null
+    private val idleScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private suspend fun exec(code: String, attachments: Map<String, String>, timeoutMs: Long, allowInternet: Boolean, allowLocalNet: Boolean): Exec {
+        // WebView hanya untuk dua keperluan: kode yang memakai httpGet, dan HP yang WebView-nya belum punya sandbox.
         if ((allowInternet && code.contains("httpGet")) || !nativeSupported) return execWebView(code, attachments, timeoutMs, allowInternet, allowLocalNet)
         val first = execOnce(code, attachments, timeoutMs)
         if (!first.dead) return first
         val second = execOnce(code, attachments, timeoutMs)
-        return if (second.dead) execWebView(code, attachments, timeoutMs, allowInternet, allowLocalNet) else second
+        return if (second.dead) Exec(null, "Error: sandbox berhenti dua kali. Tutup lalu buka app, atau perbarui Android System WebView.", second.ms) else second
     }
 
     private suspend fun execOnce(code: String, attachments: Map<String, String>, timeoutMs: Long): Exec = mutex.withLock {
         val start = System.currentTimeMillis()
+        fun ms() = System.currentTimeMillis() - start
         var isolate: JavaScriptIsolate? = null
+        idleClose?.cancel()
         try {
-            val sb = withContext(Dispatchers.Main) { obtain() }
+            val sb = withTimeoutOrNull(10_000) { withContext(Dispatchers.Main) { obtain() } } ?: run { reset(); return@withLock Exec(null, "Error: sandbox tidak merespons.", ms(), dead = true) }
             isolate = if (sb.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_ISOLATE_MAX_HEAP_SIZE)) {
-                sb.createIsolate(IsolateStartupParameters().apply { maxHeapSizeBytes = 64L * 1024 * 1024 })
+                sb.createIsolate(IsolateStartupParameters().apply { maxHeapSizeBytes = 128L * 1024 * 1024 })
             } else sb.createIsolate()
-            val raw = withTimeoutOrNull(timeoutMs) { isolate.evaluateJavaScriptAsync(JsWrapper.wrap(code, attachments)).await() }
-            val ms = System.currentTimeMillis() - start
-            if (raw == null) { reset(); return@withLock Exec(null, "Error: waktu habis (${timeoutMs / 1000} detik).", ms) }
-            Exec(raw, null, ms)
-        } catch (e: Exception) {
-            val ms = System.currentTimeMillis() - start
-            reset()
-            Exec(null, "Error: ${e.message ?: e.javaClass.simpleName}", ms, dead = true)
-        } finally { runCatching { isolate?.close() } }
+            val iso = isolate
+            // Tanpa fitur ini, kode + lampiran dibatasi ±1 MB (batas Binder); melewatinya mematikan sandbox.
+            val att = if (sb.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_EVALUATE_WITHOUT_TRANSACTION_LIMIT)) attachments else trimAttachments(attachments, 150_000)
+            val raw = withTimeoutOrNull(timeoutMs) {
+                if (decimalJs.isNotEmpty() && code.contains("Decimal")) iso.evaluateJavaScriptAsync(decimalJs).await()
+                iso.evaluateJavaScriptAsync(JsWrapper.wrap(code, att)).await()
+            }
+            if (raw == null) { reset(); return@withLock Exec(null, "Error: waktu habis (${timeoutMs / 1000} detik). Kemungkinan perulangan tanpa akhir.", ms()) }
+            Exec(raw, null, ms())
+        } catch (e: CancellationException) {
+            reset(); throw e // Stop ditekan: matikan juga kode yang sedang berjalan
+        } catch (e: MemoryLimitExceededException) {
+            reset(); Exec(null, "Error: memori sandbox habis (maks 128 MB). Kurangi ukuran data atau proses bertahap.", ms())
+        } catch (e: EvaluationResultSizeLimitExceededException) {
+            Exec(null, "Error: keluaran terlalu besar. Cetak ringkasannya saja.", ms())
+        } catch (e: EvaluationFailedException) {
+            Exec(null, "Error: ${e.message ?: "kode gagal dijalankan"}", ms())
+        } catch (e: Exception) { // SandboxDead, IsolateTerminated, koneksi putus: layak dicoba ulang dengan sandbox baru
+            reset(); Exec(null, "Error: sandbox berhenti (${e.message ?: e.javaClass.simpleName}).", ms(), dead = true)
+        } finally {
+            runCatching { isolate?.close() }
+            idleClose = idleScope.launch { delay(120_000); mutex.withLock { reset() } }
+        }
+    }
+
+    private fun trimAttachments(a: Map<String, String>, maxChars: Int): Map<String, String> {
+        var left = maxChars; val out = LinkedHashMap<String, String>()
+        for ((k, v) in a) { if (left <= 0) break; out[k] = if (v.length <= left) v else v.take(left) + "\n…(dipotong: WebView HP ini membatasi ukuran data)"; left -= v.length }
+        return out
     }
 
     private inner class NetBridge(private val allowLocal: Boolean) {
@@ -102,7 +131,7 @@ class JsSandbox(private val context: Context) {
     private suspend fun execWebView(code: String, attachments: Map<String, String>, timeoutMs: Long, allowInternet: Boolean, allowLocalNet: Boolean): Exec = mutex.withLock {
         val start = System.currentTimeMillis()
         val prelude = if (allowInternet) "globalThis.httpGet = function(u){ return __ktNet.get(String(u)); };\n" else ""
-        val wrapped = JsWrapper.wrap(prelude + code, attachments)
+        val wrapped = (if (code.contains("Decimal")) decimalJs + ";\n" else "") + JsWrapper.wrap(prelude + code, attachments)
         val res = withTimeoutOrNull(timeoutMs) {
             withContext(Dispatchers.Main) {
                 val ready = CompletableDeferred<Unit>()

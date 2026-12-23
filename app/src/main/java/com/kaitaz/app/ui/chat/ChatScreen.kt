@@ -50,6 +50,8 @@ import com.kaitaz.app.ui.MainActivity
 import com.kaitaz.app.ui.Routes
 import com.kaitaz.app.ui.components.KaiTazLogo
 import com.kaitaz.app.ui.components.LocalImageCard
+import com.kaitaz.app.ui.components.MediaArtifactCard
+import com.kaitaz.app.ui.components.rememberVoiceRecorder
 import com.kaitaz.app.ui.components.NativeSvgBlock
 import com.kaitaz.app.ui.preview.PreviewActivity
 import com.kaitaz.app.ui.theme.Danger
@@ -123,6 +125,8 @@ fun ChatScreen(
     var showSummaryText by remember { mutableStateOf(false) }
     var editingModelPrice by remember { mutableStateOf<ModelEntity?>(null) }
     var showAddManualModel by remember { mutableStateOf(false) }
+    var showMediaForm by remember { mutableStateOf(false) }
+    var saveFlowMsg by remember { mutableStateOf<MessageEntity?>(null) }
 
     // Android TextToSpeech (Baca Keras)
     var speakingMsgId by remember { mutableStateOf<String?>(null) }
@@ -153,9 +157,9 @@ fun ChatScreen(
     }
 
     LaunchedEffect(Unit) {
-        container.share.collect { payload ->
+        container.shareToChat.collect { payload ->
             if (payload != null) {
-                container.share.value = null
+                container.shareToChat.value = null
                 vm.openChat(null)
                 payload.text?.let { input = it }
                 payload.uris.forEach { vm.attach(it) }
@@ -177,6 +181,7 @@ fun ChatScreen(
         }
     }
 
+    val (recorder, toggleRecord) = rememberVoiceRecorder(onResult = { vm.attachRecording(it) }, onError = { vm.showError(it) })
     val hasPanelItems = s.notes.isNotEmpty() || s.artifacts.isNotEmpty()
 
     ModalNavigationDrawer(
@@ -336,8 +341,11 @@ fun ChatScreen(
                         }
                     }
 
+                    if (activeTab == 0 && !s.locked) AgentPanel(s.agentLive, s.agentMessage.takeIf { s.agentLive != null || !s.isStreaming }, s.streams.values.firstOrNull()?.status, vm::resumeAgent)
+
                     // Strip status cabang (Fork) / status proses (Auto-Summary / Retry)
-                    if (s.forkedFromTitle != null || s.statusLine != null) {
+                    val shownStatus = s.statusLine.takeIf { s.agentLive == null }
+                    if (s.forkedFromTitle != null || shownStatus != null) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             s.forkedFromTitle?.let { orig ->
                                 Text(
@@ -346,7 +354,7 @@ fun ChatScreen(
                                     modifier = Modifier.clickable { vm.openOrigin() }
                                 )
                             }
-                            s.statusLine?.let { st ->
+                            shownStatus?.let { st ->
                                 Text(st, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -377,7 +385,8 @@ fun ChatScreen(
                                 Text("Batal", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.clickable { vm.setCompareModel(null) })
                             }
                         }
-                        s.confirms.firstOrNull()?.let { req ->
+                        s.confirms.firstOrNull { it.isQuestion }?.let { req -> AgentQuestionCard(req) { vm.answerConfirm(req.id, it) } }
+                        s.confirms.firstOrNull { !it.isQuestion }?.let { req ->
                             Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                                 Column(Modifier.padding(12.dp)) {
                                     Text("Izinkan ${req.toolTitle}?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -392,7 +401,11 @@ fun ChatScreen(
                         }
                         FloatingComposer(
                             text = input, onText = { input = it }, state = s, workflows = workflows,
-                            onSend = { vm.send(input); input = "" }, onStop = vm::stop,
+                            onSend = {
+                                if (s.agentLive != null) { vm.steer(input); input = "" }
+                                else if (s.activeMode == "video" || s.activeMode == "music") showMediaForm = true
+                                else { vm.send(input); input = "" }
+                            }, onStop = vm::stop, onOpenForm = { showMediaForm = true }, onStopEditing = vm::stopEditingImage,
                             onPickFile = { filePicker.launch(arrayOf("*/*")) },
                             onCamera = {
                                 runCatching {
@@ -401,8 +414,10 @@ fun ChatScreen(
                                     cameraUri = u; camera.launch(u)
                                 }.onFailure { vm.showError("Kamera tidak tersedia") }
                             },
+                            recording = recorder.recording,
                             onMic = {
-                                try {
+                                if (s.activeMode == "stt") toggleRecord()
+                                else try {
                                     voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID"))
                                 } catch (_: ActivityNotFoundException) { vm.showError("Input suara tidak tersedia") }
                             },
@@ -471,7 +486,8 @@ fun ChatScreen(
                                                 onSpeak = { toggleSpeak(m) }, onRegenerate = vm::regenerate, onBookmark = { vm.toggleBookmark(m) },
                                                 onSelectText = { selectTextMsg = m }, onEdit = { editingMsg = m },
                                                 onFork = { vm.forkFrom(m) }, onDetail = { detailMsg = m }, onDelete = { vm.deleteMessage(m) },
-                                                onPreviewHtml = { html -> context.startActivity(PreviewActivity.intent(context, html)) }
+                                                onPreviewHtml = { html -> context.startActivity(PreviewActivity.intent(context, html)) },
+                                                onUndoNote = vm::undoNoteEdit, onEditImage = vm::editThisImage, onSaveAsFlow = { saveFlowMsg = m }
                                             )
                                         }
                                     }
@@ -483,6 +499,9 @@ fun ChatScreen(
             }
         }
     }
+
+    if (showMediaForm) MediaFormDialog(container, vm, s, input, onSent = { showMediaForm = false; input = "" }, onClose = { showMediaForm = false })
+    saveFlowMsg?.let { m -> SaveAsFlowDialog(container, vm, m, onClose = { saveFlowMsg = null }) { id -> saveFlowMsg = null; onNavigate(Routes.workflowEdit(id)) } }
 
     // ---- BOTTOM SHEET 1: CONTEXT WINDOW, CACHE & PER-MODEL USAGE INSPECTOR ----
     if (showContextSheet && s.conversation != null) {
@@ -673,7 +692,7 @@ fun ChatScreen(
                                 Text("$rate$ctxStr", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             IconButton(onClick = { editingModelPrice = m }, Modifier.size(30.dp)) {
-                                Icon(Icons.Outlined.Edit, "Atur harga", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(Icons.Outlined.Edit, "Atur harga & kemampuan", Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (m.id == chosenId) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         }
@@ -700,7 +719,22 @@ fun ChatScreen(
                         }
                     }
                 }
+                val cfg by container.settings.state.collectAsState()
+                if (s.activeMode == "agent") Text("Agent menyusun rencana, boleh memakai alat berkali-kali (sampai 40 langkah), lalu memeriksa hasilnya. Cocok untuk tugas panjang; biayanya lebih besar.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (s.activeMode == "tts") {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("alloy", "echo", "fable", "onyx", "nova", "shimmer").forEach { v -> FilterChip(selected = cfg.ttsVoice == v, onClick = { container.settings.update { it.copy(ttsVoice = v) } }, label = { Text(v, fontSize = 12.sp) }) }
+                    }
+                    OutlinedTextField(cfg.ttsVoice, { v -> container.settings.update { it.copy(ttsVoice = v.trim()) } }, label = { Text("ID suara (bila penyedia memakai nama lain)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.75f, 1f, 1.25f, 1.5f).forEach { v -> FilterChip(selected = cfg.ttsSpeed == v, onClick = { container.settings.update { it.copy(ttsSpeed = v) } }, label = { Text("${v}x", fontSize = 12.sp) }) }
+                    }
+                }
+                if (s.activeMode == "stt") Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("" to "Otomatis", "id" to "Indonesia", "en" to "Inggris", "jv" to "Jawa", "ar" to "Arab", "ja" to "Jepang", "zh" to "Mandarin").forEach { (k, l) -> FilterChip(selected = cfg.sttLanguage == k, onClick = { container.settings.update { it.copy(sttLanguage = k) } }, label = { Text(l, fontSize = 12.sp) }) }
+                }
                 HorizontalDivider()
+                if (s.currentModel?.tools == false) Text("Model ini tercatat tidak mendukung alat, jadi alat tidak dikirim. Ubah lewat ikon pensil di daftar model.", fontSize = 12.sp, color = Warn)
                 Text("Alat Aktif di Chat Ini", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 s.appTools.forEach { t ->
                     val on = t.name !in s.toolsOff
@@ -839,12 +873,24 @@ fun ChatScreen(
         var outStr by remember(m.id) { mutableStateOf(m.outputPricePer1M.toString()) }
         var cacheStr by remember(m.id) { mutableStateOf(m.cacheReadPricePer1M.toString()) }
         var cur by remember(m.id) { mutableStateOf(m.currency) }
+        var unitStr by remember(m.id) { mutableStateOf(m.pricePerUnit.toString()) }
+        var capVision by remember(m.id) { mutableStateOf(m.vision) }
+        var capTools by remember(m.id) { mutableStateOf(m.tools) }
+        var capReason by remember(m.id) { mutableStateOf(m.reasoning) }
+        val media = m.imageGen || m.tts || m.stt || m.videoGen || m.musicGen
         AlertDialog(
             onDismissRequest = { editingModelPrice = null },
-            title = { Text("Atur Harga Manual") },
+            title = { Text("Atur Model") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(m.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                    Text("Kemampuan (ubah bila deteksi otomatis keliru)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = capVision, onClick = { capVision = !capVision }, label = { Text("Lihat gambar") })
+                        FilterChip(selected = capTools, onClick = { capTools = !capTools }, label = { Text("Pakai alat") })
+                        FilterChip(selected = capReason, onClick = { capReason = !capReason }, label = { Text("Penalaran") })
+                    }
+                    if (media) OutlinedTextField(unitStr, { unitStr = it }, label = { Text("Tarif per gambar/audio/video ($cur)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = cur == "IDR", onClick = { cur = "IDR" }, label = { Text("IDR (Rp)") })
                         FilterChip(selected = cur == "USD", onClick = { cur = "USD" }, label = { Text("USD ($)") })
@@ -854,7 +900,7 @@ fun ChatScreen(
                     OutlinedTextField(cacheStr, { cacheStr = it }, label = { Text("Cache Hit / 1M (opsional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 }
             },
-            confirmButton = { TextButton(onClick = { vm.saveManualModelPrice(m, inStr.toDoubleOrNull() ?: 0.0, outStr.toDoubleOrNull() ?: 0.0, cacheStr.toDoubleOrNull() ?: 0.0, cur); editingModelPrice = null }) { Text("Simpan") } },
+            confirmButton = { TextButton(onClick = { vm.saveModelSettings(m, inStr.replace(',', '.').toDoubleOrNull() ?: 0.0, outStr.replace(',', '.').toDoubleOrNull() ?: 0.0, cacheStr.replace(',', '.').toDoubleOrNull() ?: 0.0, cur, capVision, capTools, capReason, unitStr.replace(',', '.').toDoubleOrNull() ?: 0.0); editingModelPrice = null }) { Text("Simpan") } },
             dismissButton = { TextButton(onClick = { editingModelPrice = null }) { Text("Batal") } }
         )
     }
@@ -881,7 +927,7 @@ fun ChatScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(vision, { vision = it }); Text("Vision", fontSize = 13.sp); Spacer(Modifier.width(12.dp)); Checkbox(reasoning, { reasoning = it }); Text("Reasoning", fontSize = 13.sp) }
                 }
             },
-            confirmButton = { TextButton(enabled = mid.isNotBlank(), onClick = { vm.addManualModel(mid, mname, inStr.toDoubleOrNull() ?: 0.0, outStr.toDoubleOrNull() ?: 0.0, defCur, vision, reasoning); showAddManualModel = false }) { Text("Simpan") } },
+            confirmButton = { TextButton(enabled = mid.isNotBlank(), onClick = { vm.addManualModel(mid, mname, inStr.replace(',', '.').toDoubleOrNull() ?: 0.0, outStr.replace(',', '.').toDoubleOrNull() ?: 0.0, defCur, vision, reasoning); showAddManualModel = false }) { Text("Simpan") } },
             dismissButton = { TextButton(onClick = { showAddManualModel = false }) { Text("Batal") } }
         )
     }
@@ -996,7 +1042,7 @@ private fun ChatNotesTab(s: ChatUiState, onPin: (com.kaitaz.app.data.db.NoteEnti
 private fun ChatArtifactsTab(s: ChatUiState, onPreviewHtml: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Galeri Hasil & Artifacts (${s.artifacts.size})", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        if (s.artifacts.isEmpty()) Text("Semua gambar AI, grafik Matplotlib, diagram SVG, halaman HTML, audio, dan video dari percakapan ini terkumpul di sini.", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (s.artifacts.isEmpty()) Text("Gambar, grafik, diagram, halaman HTML, audio, dan video dari percakapan ini terkumpul di sini.", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(s.artifacts, key = { it.id }) { art ->
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
@@ -1006,6 +1052,8 @@ private fun ChatArtifactsTab(s: ChatUiState, onPreviewHtml: (String) -> Unit) {
                             "image" -> LocalImageCard(pathOrUrl = art.uriOrContent, title = art.title, autoLoadRemote = !s.isPrivate)
                             "svg" -> NativeSvgBlock(art.uriOrContent)
                             "html" -> OutlinedButton(onClick = { onPreviewHtml(art.uriOrContent) }) { Text("Buka Pratinjau HTML") }
+                            "audio", "video", "music" -> MediaArtifactCard(art)
+                            "chart", "mermaid" -> com.kaitaz.app.ui.components.DiagramWebBlock(art.kind, art.uriOrContent)
                             else -> Text(art.uriOrContent.take(300), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

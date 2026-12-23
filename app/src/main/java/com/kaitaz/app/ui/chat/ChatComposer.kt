@@ -45,12 +45,16 @@ fun FloatingComposer(
     onPickFile: () -> Unit,
     onCamera: () -> Unit,
     onMic: () -> Unit,
+    recording: Boolean = false,
     onRemovePending: (String) -> Unit,
     onOpenModeToolsSheet: () -> Unit,
     onClearMode: () -> Unit,
     onCycleAspect: () -> Unit,
-    onRunWorkflow: (String) -> Unit
+    onRunWorkflow: (String) -> Unit,
+    onOpenForm: () -> Unit = {},
+    onStopEditing: () -> Unit = {}
 ) {
+    val steering = state.agentLive != null
     var attachMenu by remember { mutableStateOf(false) }
 
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
@@ -103,6 +107,31 @@ fun FloatingComposer(
             }
         }
 
+        if (recording) Row(Modifier.padding(start = 8.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp))
+            Text("Merekam… ketuk tombol berhenti untuk selesai", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        if (state.pending.any { it.kind == "image" } && state.activeMode in setOf("text", "agent") && state.currentModel?.vision == false)
+            Text("⚠ ${state.currentModel?.name} tercatat tidak bisa melihat gambar, jadi gambar tidak akan dikirim. Ganti model, atau ubah lewat ikon pensil di daftar model.", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 5.dp))
+
+        if (state.activeMode == "agent" && state.currentModel?.tools == false)
+            Text("⚠ ${state.currentModel?.name} tercatat tidak mendukung alat, jadi Agent hanya bisa menjawab dari pengetahuannya. Pilih model lain untuk hasil yang baik.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 5.dp))
+        state.editImage?.takeIf { !state.isStreaming }?.let { path ->
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                Row(Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Thumb(path, 40.dp); Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (state.pickedImage != null) "Mengedit gambar pilihanmu" else "Mengedit gambar terakhir", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Tutup untuk membuat gambar baru", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    IconButton(onClick = onStopEditing) { Icon(Icons.Outlined.Close, "Berhenti mengedit, buat gambar baru", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                }
+            }
+        }
+        if (state.activeMode in setOf("video", "music") && !state.isStreaming) {
+            Button(onClick = onOpenForm, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) { Text(if (state.activeMode == "video") "Isi formulir video" else "Isi formulir lagu") }
+        }
+
         // Pill composer ramping: saat kosong hanya 1 baris bersih (~46dp total)
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -132,9 +161,10 @@ fun FloatingComposer(
                 }
 
                 val placeholder = when (state.activeMode) {
-                    "image" -> "Deskripsikan gambar…"
+                    "agent" -> if (steering) "Beri arahan sambil jalan" else "Tugas untuk Agent…"
+                    "image" -> if (state.editImage != null) "Mau diubah apa?" else "Deskripsikan gambar…"
                     "tts" -> "Teks menjadi suara…"
-                    "stt" -> "Lampirkan audio lalu kirim…"
+                    "stt" -> "Ketuk mikrofon untuk merekam, atau lampirkan audio…"
                     "video" -> "Deskripsikan video…"
                     "music" -> "Gaya musik & lirik…"
                     else -> "Tanya KAI Taz…"
@@ -161,10 +191,11 @@ fun FloatingComposer(
                 }
 
                 when {
-                    state.isStreaming -> IconButton(
+                    state.isStreaming && !(steering && text.isNotBlank()) -> IconButton(
                         onClick = onStop,
                         modifier = Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface)
                     ) { Icon(Icons.Filled.Stop, "Hentikan", Modifier.size(17.dp), tint = MaterialTheme.colorScheme.surface) }
+                    recording -> IconButton(onClick = onMic, modifier = Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error)) { Icon(Icons.Filled.Stop, "Selesai merekam", Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onError) }
                     text.isBlank() && state.pending.isEmpty() -> IconButton(onClick = onMic, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Outlined.Mic, "Suara", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

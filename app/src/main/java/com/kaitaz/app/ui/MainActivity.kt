@@ -1,5 +1,8 @@
 package com.kaitaz.app.ui
 
+import com.kaitaz.app.ui.workflow.ShareTargetSheet
+import com.kaitaz.app.ui.workflow.FlowShortcut
+import androidx.compose.runtime.LaunchedEffect
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -34,6 +37,7 @@ import com.kaitaz.app.ui.theme.KaiTazTheme
 import com.kaitaz.app.ui.workflow.WorkflowEditScreen
 import com.kaitaz.app.ui.workflow.WorkflowHubScreen
 import com.kaitaz.app.ui.workflow.WorkflowRunScreen
+import com.kaitaz.app.ui.workspaces.WorkspaceDetailScreen
 import com.kaitaz.app.ui.workspaces.WorkspacesScreen
 
 class MainActivity : FragmentActivity() {
@@ -66,9 +70,10 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            FlowShortcut.ACTION -> intent.getStringExtra(FlowShortcut.EXTRA)?.let { container.openFlow.value = it }
             Intent.ACTION_PROCESS_TEXT -> {
                 val selected = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.takeIf { it.isNotBlank() } ?: return
-                container.share.value = SharePayload("Jelaskan atau ringkas teks berikut:\n\n$selected", emptyList())
+                container.share.value = SharePayload("Jelaskan atau ringkas teks berikut:\n\n$selected", emptyList(), selected)
             }
             Intent.ACTION_SEND -> {
                 val txt = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
@@ -103,7 +108,11 @@ object Routes {
     const val PRIVATE = "private"
     const val BOOKMARKS = "bookmarks"
     const val WORKSPACES = "workspaces"
+    const val WORKSPACE = "workspace/{id}"
+    fun workspace(id: String) = "workspace/$id"
     const val NOTES = "notes"
+    const val TOOL_EDIT = "tool/{kind}/{id}"
+    fun toolEdit(kind: String, id: String) = "tool/$kind/$id"
     const val NOTE_EDIT = "note/{id}"
     const val WORKFLOWS = "workflows"
     const val SCHEDULED = "scheduled"
@@ -128,16 +137,27 @@ private fun AppNav(container: AppContainer, activity: MainActivity) {
         }
     }
 
+    val openFlow by container.openFlow.collectAsState()
+    LaunchedEffect(openFlow) { openFlow?.let { id -> container.openFlow.value = null; nav.navigate(Routes.workflowRun(id, "new")) } }
+    val shared by container.share.collectAsState()
+    shared?.let { p ->
+        ShareTargetSheet(container, p, onClose = { container.share.value = null },
+            onChat = { container.share.value = null; container.shareToChat.value = p; nav.popBackStack(Routes.CHAT, inclusive = false) },
+            onFlow = { id -> container.share.value = null; container.shareToFlow.value = id to p; nav.navigate(Routes.workflowRun(id, "new")) })
+    }
+
     NavHost(navController = nav, startDestination = Routes.CHAT) {
         composable(Routes.CHAT) { ChatScreen(container, chatVm, activity) { nav.navigate(it) } }
         composable(Routes.SETTINGS) { SettingsScreen(container, activity, onBack = { goBack() }) { nav.navigate(it) } }
         composable(Routes.PROVIDERS) { ProvidersScreen(container, onBack = { nav.popBackStack() }) }
-        composable(Routes.TOOLS) { ToolsScreen(container, onBack = { nav.popBackStack() }) }
+        composable(Routes.TOOLS) { ToolsScreen(container, onBack = { nav.popBackStack() }) { k, id -> nav.navigate(Routes.toolEdit(k, id)) } }
         composable(Routes.WEB) { WebAccessScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.USAGE) { UsageScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.BOOKMARKS) { BookmarksScreen(container, onBack = { nav.popBackStack() }, onOpenChat = { openChat(it) }) }
         composable(Routes.PRIVATE) { PrivateScreen(container, activity, onBack = { nav.popBackStack() }, onOpenChat = { openChat(it) }, onNewPrivate = { openChat(null, isPriv = true) }) }
-        composable(Routes.WORKSPACES) { WorkspacesScreen(container, onBack = { nav.popBackStack() }) { wsId -> openChat(null, wsId = wsId) } }
+        composable(Routes.WORKSPACES) { WorkspacesScreen(container, onBack = { nav.popBackStack() }) { wsId -> nav.navigate(Routes.workspace(wsId)) } }
+        composable(Routes.WORKSPACE) { e -> WorkspaceDetailScreen(container, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onOpenChat = { openChat(it) }, onNewChat = { openChat(null, wsId = it) }, onOpenNote = { nav.navigate(Routes.noteEdit(it)) }) }
+        composable(Routes.TOOL_EDIT) { e -> ToolEditScreen(container, e.arguments?.getString("kind") ?: "http", e.arguments?.getString("id") ?: "new", onBack = { nav.popBackStack() }) }
         composable(Routes.NOTES) { NotesListScreen(container, onBack = { nav.popBackStack() }) { nav.navigate(Routes.noteEdit(it)) } }
         composable(Routes.NOTE_EDIT) { e -> NoteEditScreen(container, e.arguments?.getString("id") ?: "new") { nav.popBackStack() } }
         composable(Routes.WORKFLOWS) { WorkflowHubScreen(container, initialTab = 0, onBack = { nav.popBackStack() }, onEdit = { nav.navigate(Routes.workflowEdit(it)) }, onRun = { w, r -> nav.navigate(Routes.workflowRun(w, r)) }) }

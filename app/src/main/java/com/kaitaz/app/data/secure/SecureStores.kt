@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.io.InputStream
+import java.io.OutputStream
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -34,6 +36,11 @@ class ApiKeyStore(context: Context) {
     }
     fun secretNames(): List<String> = prefs.all.keys.filter { it.startsWith("sec_") }.map { it.removePrefix("sec_") }.sorted()
 
+    /** Sandi backup otomatis (opsional), tersimpan terenkripsi di HP ini saja. */
+    var backupPassword: String
+        get() = prefs.getString("_backup_password", null).orEmpty()
+        set(v) { if (v.isBlank()) prefs.edit().remove("_backup_password").apply() else prefs.edit().putString("_backup_password", v).apply() }
+
     fun getOrCreateVaultMasterKey(): String {
         val existing = prefs.getString("_vault_master_key", null)
         if (!existing.isNullOrBlank()) return existing
@@ -47,16 +54,20 @@ class ApiKeyStore(context: Context) {
 /** Enkripsi konten Chat Privat di SQLite menggunakan AES-256-GCM. */
 class PrivateCrypto(keys: ApiKeyStore) {
     private val secret: String by lazy { keys.getOrCreateVaultMasterKey() }
-    private val prefix = "ENC1:"
+    /** Kunci utama sudah acak 256-bit, jadi dipakai langsung. ENC1 (lama) menurunkan kunci PBKDF2 untuk SETIAP teks sehingga chat privat lambat. */
+    private val masterKey: SecretKeySpec by lazy { SecretKeySpec(Base64.decode(secret, Base64.NO_WRAP), "AES") }
+    private val v1 = "ENC1:"
+    private val v2 = "ENC2:"
 
     fun seal(plain: String): String {
-        if (plain.isEmpty() || plain.startsWith(prefix)) return plain
-        return runCatching { prefix + CryptoUtil.encryptText(plain, secret) }.getOrDefault(plain)
+        if (plain.isEmpty() || plain.startsWith(v1) || plain.startsWith(v2)) return plain
+        return runCatching { v2 + Base64.encodeToString(CryptoUtil.sealWithKey(plain.toByteArray(Charsets.UTF_8), masterKey), Base64.NO_WRAP) }.getOrDefault(plain)
     }
 
-    fun unseal(stored: String): String {
-        if (!stored.startsWith(prefix)) return stored
-        return runCatching { CryptoUtil.decryptText(stored.removePrefix(prefix), secret) }.getOrDefault(stored)
+    fun unseal(stored: String): String = when {
+        stored.startsWith(v2) -> runCatching { String(CryptoUtil.openWithKey(Base64.decode(stored.removePrefix(v2), Base64.NO_WRAP), masterKey), Charsets.UTF_8) }.getOrDefault(stored)
+        stored.startsWith(v1) -> runCatching { CryptoUtil.decryptText(stored.removePrefix(v1), secret) }.getOrDefault(stored)
+        else -> stored
     }
 }
 
@@ -95,8 +106,76 @@ object CryptoUtil {
     fun decryptText(encoded: String, secret: String): String =
         String(decryptBytes(Base64.decode(encoded, Base64.NO_WRAP), secret), Charsets.UTF_8)
 
-    private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
-        val spec = PBEKeySpec(password.toCharArray(), salt, 65_536, 256)
+    fun sealWithKey(plain: ByteArray, key: SecretKeySpec): ByteArray {
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return iv + cipher.doFinal(plain)
+    }
+
+    fun openWithKey(blob: ByteArray, key: SecretKeySpec): ByteArray {
+        require(blob.size > 28) { "Data terenkripsi rusak" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, blob, 0, 12))
+        return cipher.doFinal(blob, 12, blob.size - 12)
+    }
+
+    // ---- KZT2: berkas besar dienkripsi per potongan 1 MB agar tidak memenuhi memori ----
+    private const val CHUNK = 1 shl 20
+    private const val ITER2 = 200_000
+
+    private fun chunkCipher(mode: Int, key: SecretKeySpec, base: ByteArray, index: Int, last: Boolean): Cipher {
+        val iv = base.copyOf()
+        for (i in 0..3) iv[8 + i] = (iv[8 + i].toInt() xor (index ushr (24 - 8 * i))).toByte()
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode, key, GCMParameterSpec(128, iv))
+            updateAAD(byteArrayOf(if (last) 1 else 0)) // potongan terakhir ditandai: arsip yang terpotong ketahuan
+        }
+    }
+
+    private fun readFully(inp: InputStream, buf: ByteArray, max: Int): Int {
+        var n = 0
+        while (n < max) { val r = inp.read(buf, n, max - n); if (r < 0) break; n += r }
+        return n
+    }
+
+    fun encryptStream(inp: InputStream, out: OutputStream, password: String) {
+        val salt = ByteArray(16).also { rnd.nextBytes(it) }
+        val iv = ByteArray(12).also { rnd.nextBytes(it) }
+        val key = deriveKey(password, salt, ITER2)
+        out.write("KZT2".toByteArray()); out.write(salt); out.write(iv)
+        var cur = ByteArray(CHUNK); var next = ByteArray(CHUNK)
+        var n = readFully(inp, cur, CHUNK); var i = 0
+        while (true) {
+            val m = if (n == CHUNK) readFully(inp, next, CHUNK) else 0
+            val last = m == 0
+            out.write(chunkCipher(Cipher.ENCRYPT_MODE, key, iv, i++, last).doFinal(cur, 0, n))
+            if (last) break
+            val t = cur; cur = next; next = t; n = m
+        }
+        out.flush()
+    }
+
+    /** Dekripsi KZT2. Pembaca harus sudah melewati 4 byte penanda. */
+    fun decryptStream(inp: InputStream, out: OutputStream, password: String) {
+        val salt = ByteArray(16); val iv = ByteArray(12)
+        require(readFully(inp, salt, 16) == 16 && readFully(inp, iv, 12) == 12) { "Arsip terenkripsi tidak lengkap" }
+        val key = deriveKey(password, salt, ITER2)
+        val size = CHUNK + 16
+        var cur = ByteArray(size); var next = ByteArray(size)
+        var n = readFully(inp, cur, size); var i = 0
+        while (true) {
+            val m = if (n == size) readFully(inp, next, size) else 0
+            val last = m == 0
+            out.write(chunkCipher(Cipher.DECRYPT_MODE, key, iv, i++, last).doFinal(cur, 0, n))
+            if (last) break
+            val t = cur; cur = next; next = t; n = m
+        }
+        out.flush()
+    }
+
+    private fun deriveKey(password: String, salt: ByteArray, iterations: Int = 65_536): SecretKeySpec {
+        val spec = PBEKeySpec(password.toCharArray(), salt, iterations, 256)
         val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
     }

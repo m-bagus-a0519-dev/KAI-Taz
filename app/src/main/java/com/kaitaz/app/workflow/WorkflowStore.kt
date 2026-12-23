@@ -4,14 +4,20 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 
 class WorkflowStore(context: Context) {
     private val prefs = context.getSharedPreferences("kaitaz_workflows", Context.MODE_PRIVATE)
     private val _workflows = MutableStateFlow(loadWorkflows())
     val workflows: StateFlow<List<Workflow>> = _workflows.asStateFlow()
-    private val _runs = MutableStateFlow<List<WfRun>>(emptyList())
+    private val runFile = File(context.filesDir, "wf_runs.json")
+    private val runJson = Json { ignoreUnknownKeys = true }
+    private val io = Executors.newSingleThreadExecutor()
+    private val _runs = MutableStateFlow(loadRuns())
     val runs: StateFlow<List<WfRun>> = _runs.asStateFlow()
 
     fun newId(): String = "wf_" + UUID.randomUUID().toString().take(8)
@@ -44,10 +50,36 @@ class WorkflowStore(context: Context) {
 
     fun delete(id: String) {
         val next = _workflows.value.filterNot { it.id == id }; _workflows.value = next
-        prefs.edit().putString("list", WfJson.encodeList(next, true)).remove("snap_$id").apply()
+        prefs.edit().putString("list", WfJson.encodeList(next, true)).remove("snap_$id").remove("state_$id").remove("next_$id").remove("ran_$id").apply()
     }
 
-    fun saveRun(r: WfRun) { _runs.value = (listOf(r) + _runs.value.filterNot { it.id == r.id }).take(50) }
+    /** Riwayat tetap ada walau app ditutup: ditulis saat run dimulai dan saat selesai. */
+    @Synchronized fun saveRun(r: WfRun) {
+        val before = run(r.id)
+        _runs.value = (listOf(r) + _runs.value.filterNot { it.id == r.id }).sortedByDescending { it.startedAt }.take(50)
+        if (r.finished && before?.finished != true && r.trigger == "schedule") { val k = "cost_" + monthKey(System.currentTimeMillis()); prefs.edit().putLong(k, prefs.getLong(k, 0) + r.cost).apply() }
+        if (before == null || r.finished) {
+            val snapshot = _runs.value
+            io.execute { runCatching {
+                val slim = snapshot.map { x -> x.copy(inputs = x.inputs.mapValues { it.value.take(20_000) }, nodes = x.nodes.mapValues { (_, n) -> n.copy(output = n.output.take(20_000), items = n.items.map { it.copy(output = it.output.take(20_000), item = it.item.take(20_000)) }) }) }
+                val tmp = File(runFile.path + ".tmp"); tmp.writeText(runJson.encodeToString(ListSerializer(WfRun.serializer()), slim)); tmp.renameTo(runFile)
+            } }
+        }
+    }
+    private fun loadRuns(): List<WfRun> = runCatching {
+        if (!runFile.exists()) emptyList() else runJson.decodeFromString(ListSerializer(WfRun.serializer()), runFile.readText()).map {
+            if (it.finished) it else it.copy(status = "failed", error = "Terhenti karena aplikasi tertutup. Ketuk \"Ulangi yang gagal\" untuk melanjutkan.", ask = null, finishedAt = it.finishedAt ?: it.startedAt)
+        }
+    }.getOrDefault(emptyList())
+    private fun monthKey(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.of("Asia/Jakarta")).toLocalDate().toString().take(7)
+    fun setChat(wfId: String, chatId: String) {
+        _workflows.value = _workflows.value.map { if (it.id == wfId) it.copy(chatId = chatId) else it }
+        prefs.edit().putString("list", WfJson.encodeList(_workflows.value, true)).apply()
+    }
+    fun plannedAt(wfId: String): Long = prefs.getLong("next_$wfId", 0L)
+    fun setPlannedAt(wfId: String, at: Long) { if (at <= 0) prefs.edit().remove("next_$wfId").apply() else prefs.edit().putLong("next_$wfId", at).apply() }
+    /** true hanya sekali untuk tiap jadwal, supaya alarm ganda tidak menjalankan alur dua kali. */
+    @Synchronized fun claimPlanned(wfId: String, at: Long): Boolean { if (at <= 0L) return true; if (prefs.getLong("ran_$wfId", 0L) >= at) return false; prefs.edit().putLong("ran_$wfId", at).commit(); return true }
     fun getState(wfId: String): Map<String, String> {
         val raw = prefs.getString("state_$wfId", null) ?: return emptyMap()
         return (runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return emptyMap()).mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull ?: v.toString() }
@@ -56,8 +88,9 @@ class WorkflowStore(context: Context) {
         val cur = getState(wfId).toMutableMap().apply { put(key, value) }
         prefs.edit().putString("state_$wfId", buildJsonObject { cur.forEach { (k, v) -> put(k, v) } }.toString()).apply()
     }
-    fun scheduledCostSince(since: Long): Long = _runs.value.filter { it.trigger == "schedule" && it.startedAt >= since }.sumOf { it.cost }
-    fun export(): String = WfJson.encodeList(_workflows.value, false)
+    fun scheduledCostThisMonth(): Long = prefs.getLong("cost_" + monthKey(System.currentTimeMillis()), 0L)
+    /** Lengkap dengan id & jadwal, supaya hasil pulihkan tidak dobel dan jadwal tetap menyala. */
+    fun export(): String = WfJson.encodeList(_workflows.value, true)
     fun import(raw: String): Int { val list = WfJson.decodeList(raw) { newId() }; list.forEach { save(it) }; return list.size }
     private fun loadWorkflows(): List<Workflow> = prefs.getString("list", null)?.takeIf { it.isNotBlank() }?.let { WfJson.decodeList(it) { newId() } } ?: WfTemplates.all.map { it.wf }
 }
