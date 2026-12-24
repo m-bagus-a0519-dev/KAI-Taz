@@ -50,11 +50,29 @@ jobs:
           KAI_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KAI_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          # KEY_ALIAS boleh kosong: alias pertama yang berisi kunci dibaca dari file kunci.
-          if [ -z "$KAI_KEY_ALIAS" ]; then
-            KAI_KEY_ALIAS="$(keytool -J-Duser.language=en -list -v -keystore "$KAI_KEYSTORE" -storepass:env KAI_STORE_PASSWORD | awk '/^Alias name: /{a=substr($0,13)} /^Entry type: PrivateKeyEntry/{print a; exit}')"
-            if [ -z "$KAI_KEY_ALIAS" ]; then echo "::error::File kunci tidak bisa dibaca. Periksa KEYSTORE_BASE64 dan KEYSTORE_PASSWORD."; exit 1; fi
+          # Periksa kunci dulu supaya penyebab kegagalannya jelas. Isi kunci dan password tidak pernah dicetak.
+          why=""
+          out="$(keytool -J-Duser.language=en -list -v -keystore "$KAI_KEYSTORE" -storepass:env KAI_STORE_PASSWORD 2>&1 < /dev/null)" || {
+            size=$(stat -c %s "$KAI_KEYSTORE"); magic=$(head -c 4 "$KAI_KEYSTORE" | od -An -tx1 | tr -d ' \n')
+            case "$magic" in
+              feedfeed|cececece|30*) if grep -qi "password" <<< "$out"; then why="File kunci benar, tetapi KEYSTORE_PASSWORD salah (periksa huruf besar dan spasi)."; else why="File kunci tidak utuh ($size byte). Salin ulang teks base64 seluruhnya."; fi ;;
+              2d2d2d2d) why="Isinya file PEM, bukan keystore (.jks/.keystore/.p12)." ;;
+              504b0304) why="Isinya file zip. Ekstrak dulu, lalu ubah file kunci di dalamnya menjadi base64." ;;
+              4d494* | 2f75332b) why="Teksnya diubah ke base64 dua kali." ;;
+              *) why="KEYSTORE_BASE64 bukan isi file keystore ($size byte)." ;;
+            esac
+          }
+          if [ -z "$why" ] && [ -z "$KAI_KEY_ALIAS" ]; then
+            # KEY_ALIAS boleh kosong: pakai alias pertama yang berisi kunci.
+            KAI_KEY_ALIAS="$(awk '/^Alias name: /{a=substr($0,13)} /^Entry type: PrivateKeyEntry/{print a; exit}' <<< "$out")"
+            if [ -z "$KAI_KEY_ALIAS" ]; then why="File kunci tidak berisi kunci privat."; fi
             export KAI_KEY_ALIAS
+          fi
+          if [ -n "$why" ]; then
+            echo "::error::$why"
+            # Tetap uji versi rilis dengan kunci debug, supaya masalah lain ketahuan sekalian.
+            env -u KAI_KEYSTORE gradle :app:assembleRelease --console=plain && echo "Kode versi rilis sendiri bisa di-build."
+            exit 1
           fi
           gradle :app:assembleRelease --console=plain --stacktrace
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk
