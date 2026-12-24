@@ -60,6 +60,11 @@ jobs:
         run: |
           gradle :app:assembleRelease --console=plain
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk
+      - name: Rincian ukuran
+        if: env.ADA_KUNCI == 'true'
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk); ls -lh "$APK" | awk '{print "Ukuran APK: " $5}'
+          unzip -v "$APK" | awk '$3 ~ /^[0-9]+$/ && NF>=8 {print $3, $1, $8}' | sort -rn | head -45
       - if: env.ADA_KUNCI == 'true'
         uses: actions/upload-artifact@v4
         with:
