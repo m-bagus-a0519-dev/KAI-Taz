@@ -50,6 +50,12 @@ jobs:
           KAI_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KAI_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          # KEY_ALIAS boleh kosong: alias pertama yang berisi kunci dibaca dari file kunci.
+          if [ -z "$KAI_KEY_ALIAS" ]; then
+            KAI_KEY_ALIAS="$(keytool -J-Duser.language=en -list -v -keystore "$KAI_KEYSTORE" -storepass:env KAI_STORE_PASSWORD | awk '/^Alias name: /{a=substr($0,13)} /^Entry type: PrivateKeyEntry/{print a; exit}')"
+            if [ -z "$KAI_KEY_ALIAS" ]; then echo "::error::File kunci tidak bisa dibaca. Periksa KEYSTORE_BASE64 dan KEYSTORE_PASSWORD."; exit 1; fi
+            export KAI_KEY_ALIAS
+          fi
           gradle :app:assembleRelease --console=plain --stacktrace
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk
 
